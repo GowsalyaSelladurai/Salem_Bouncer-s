@@ -12,6 +12,7 @@ const NAV = [
   ["hire", "🤝 Hire"],
   ["availability", "🗓️ Availability"],
   ["services", "🧩 Services"],
+  ["gallery", "🖼️ Gallery"],
   ["customers", "👥 Customers"],
   ["finance", "💰 Commission & Pay"],
   ["reports", "📈 Reports"],

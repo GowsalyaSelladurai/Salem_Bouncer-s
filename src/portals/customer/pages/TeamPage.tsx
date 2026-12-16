@@ -1,346 +1,323 @@
+
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Modal from "@/components/shared/Modal";
-import { useBookingDraft } from "@/context/BookingDraftContext";
-import { fetchBookingCatalog } from "@/lib/api/booking-client";
-import { readSelectedStaffIds } from "@/lib/booking-selection-storage";
-import type { PublicServiceItem, PublicStaffItem } from "@/types/booking-api";
-import type { Staff } from "@/types";
-import { inr } from "@/utils/format";
-import StaffCard from "../components/StaffCard";
+import { useState } from "react";
 
-type Filters = {
+import { SERVICES, STAFF } from "@/data/mock";
+import type { Staff } from "@/types";
+import Modal from "@/components/shared/Modal";
+import { inr } from "@/utils/format";
+
+import StaffCard from "../components/StaffCard";
+import SmokeCursor from "../components/SmokeCursor";
+
+import TeamsHero from "@/portals/customer/components/TeamsHero";
+import TeamIntroduction from "@/portals/customer/components/TeamIntroduction";
+import TeamSpecializations from "@/portals/customer/components/TeamSpecialization";
+import TeamStrengthTrust from "@/portals/customer/components/TeamStrengthTrust";
+import TeamInAction from "@/portals/customer/components/TeamInAction";
+import TeamTestimonials from "@/portals/customer/components/TeamTestimonials";
+import TeamFinalCTA from "@/portals/customer/components/TeamFinalCTA";
+
+type F = {
   service: string;
   gender: string;
-  minHeight: number;
-  minWeight: number;
-  minExp: number;
-  query: string;
+  h: number;
+  w: number;
 };
 
-const INIT_FILTERS: Filters = {
+const INIT: F = {
   service: "",
   gender: "",
-  minHeight: 150,
-  minWeight: 40,
-  minExp: 0,
-  query: "",
+  h: 150,
+  w: 40,
 };
 
-function toCardStaff(item: PublicStaffItem, index: number): Staff {
-  return {
-    id: index + 1,
-    name: item.displayName,
-    service: item.serviceCategory,
-    gender: item.gender,
-    height: item.heightCm,
-    weight: item.weightKg,
-    exp: item.experienceYears,
-    spec: item.specialization,
-    lang: item.languages,
-    loc: item.location,
-    price: item.consultancyPriceInr ?? 0,
-    model: "Consultancy",
-  };
-}
+export default function Team() {
+  const [f, setF] = useState<F>(INIT);
+  const [sel, setSel] = useState<Staff | null>(null);
 
-export default function TeamPage() {
-  const [filters, setFilters] = useState<Filters>(INIT_FILTERS);
-  const [services, setServices] = useState<PublicServiceItem[]>([]);
-  const [staffList, setStaffList] = useState<PublicStaffItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const {
-    draft,
-    setSelectedStaffIds,
-    toggleSelectedStaffId,
-  } = useBookingDraft();
-  const selectedIds = draft.selectedStaffIds;
-  const [viewedItem, setViewedItem] = useState<PublicStaffItem | null>(null);
-
-  const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) =>
-    setFilters((prev) => ({ ...prev, [key]: value }));
-
-  const loadCatalog = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const catalog = await fetchBookingCatalog(signal);
-      setServices(catalog.services);
-      setStaffList(catalog.staff);
-      // Drop any previously stored IDs that are no longer active/available.
-      const activeSet = new Set(catalog.staff.map((s) => s.id));
-      const storedIds = readSelectedStaffIds();
-      const filteredActive = storedIds.filter((id) => activeSet.has(id));
-      if (filteredActive.length !== storedIds.length) {
-        setSelectedStaffIds(filteredActive);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Could not load staff profiles.");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [setSelectedStaffIds]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadCatalog(controller.signal);
-    return () => controller.abort();
-  }, [loadCatalog]);
-
-  const toggleStaff = (id: string) => {
-    toggleSelectedStaffId(id);
+  const set = <K extends keyof F>(k: K, v: F[K]) => {
+    setF((previous) => ({
+      ...previous,
+      [k]: v,
+    }));
   };
 
-  const handleClearSelection = () => {
-    setSelectedStaffIds([]);
-  };
-
-  const filtered = useMemo(() => {
-    const q = filters.query.trim().toLowerCase();
-    return staffList.filter((s) => {
-      if (filters.service && s.serviceCategory !== filters.service) return false;
-      if (filters.gender && s.gender !== filters.gender) return false;
-      if (s.heightCm < filters.minHeight) return false;
-      if (s.weightKg < filters.minWeight) return false;
-      if (s.experienceYears < filters.minExp) return false;
-      if (
-        q &&
-        ![s.displayName, s.specialization, s.languages, s.location, s.serviceCategory].some((v) =>
-          v.toLowerCase().includes(q),
-        )
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [staffList, filters]);
-
-  const selectedStaffItems = useMemo(
-    () => staffList.filter((s) => selectedIds.includes(s.id)),
-    [staffList, selectedIds],
+  const list = STAFF.filter(
+    (s) =>
+      (!f.service || s.service === f.service) &&
+      (!f.gender || s.gender === f.gender) &&
+      s.height >= f.h &&
+      s.weight >= f.w
   );
 
-  const bookingHref =
-    selectedIds.length > 0
-      ? `/customer/booking?staffIds=${encodeURIComponent(selectedIds.join(","))}`
-      : "/customer/booking";
-
   return (
-    <section className="mx-auto max-w-6xl px-4 py-12">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-4xl">Our Team</h1>
-        {selectedStaffItems.length > 0 && (
-          <Link href={bookingHref} className="btn btn-sm">
-            Continue to Booking ({selectedStaffItems.length}) →
-          </Link>
-        )}
-      </div>
+    <div className="team-page min-h-screen w-full">
 
-      {/* Selected staff summary bar */}
-      {selectedStaffItems.length > 0 && (
-        <div className="card mb-6 border-l-4 border-brand bg-amber-50/60">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-neutral-900">
-                {selectedStaffItems.length} staff member(s) selected for Consultancy booking
+      {/* 01 — HERO */}
+      <TeamsHero />
+
+      {/* 02 — TEAM INTRODUCTION */}
+      <TeamIntroduction />
+
+      {/* 03 — MEET OUR PROFESSIONALS */}
+      <section
+        id="team-members"
+        className="mx-auto w-full max-w-[1600px] scroll-mt-20 px-4 py-12 sm:px-6 lg:px-8"
+      >
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
+
+          {/* LEFT SIDE */}
+          <aside className="h-fit lg:sticky lg:top-24">
+
+            <div className="mb-6">
+              <span className="text-xs font-bold uppercase tracking-[3px] text-[#B8860B]">
+                Meet Our Professionals
+              </span>
+
+              <h1 className="mt-2 text-4xl font-black uppercase tracking-wide text-[#111111]">
+                Our Team
+              </h1>
+
+              <p className="mt-3 text-sm leading-7 text-[#292929]/80">
+                Meet our experienced security professionals. Find the right
+                team members for your event, personal protection, and security
+                needs.
               </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {selectedStaffItems.map((st) => (
-                  <span
-                    key={st.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-brand bg-white px-3 py-1 text-xs font-semibold"
-                  >
-                    {st.displayName}
-                    {st.consultancyPriceInr ? ` (${inr(st.consultancyPriceInr)})` : ""}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${st.displayName}`}
-                      onClick={() => toggleStaff(st.id)}
-                      className="ml-1 font-bold text-stone-500 hover:text-red-600"
-                    >
-                      ✕
-                    </button>
+            </div>
+
+            {/* FILTER PANEL */}
+            <div className="rounded-2xl border border-[#B8860B]/30 bg-[#E5D7BD]/90 p-5 shadow-xl backdrop-blur-xl">
+
+              <h3 className="mb-5 flex items-center gap-2 text-lg font-bold uppercase tracking-wider text-[#111111]">
+                <span className="text-[#B8860B]">✦</span>
+                Filters
+              </h3>
+
+              {/* SERVICE FILTER */}
+              <div className="mb-5">
+                <label className="mb-2 block text-xs font-bold uppercase text-[#292929]">
+                  Service
+                </label>
+
+                <select
+                  className="w-full rounded-lg border border-[#B8860B]/40 bg-[#F3EBDD] px-3 py-3 text-sm text-[#111111] outline-none focus:border-[#E6B325]"
+                  value={f.service}
+                  onChange={(e) => set("service", e.target.value)}
+                >
+                  <option value="">All Services</option>
+
+                  {SERVICES.map((s) => (
+                    <option key={s.slug} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* GENDER FILTER */}
+              <div className="mb-5">
+                <label className="mb-2 block text-xs font-bold uppercase text-[#292929]">
+                  Gender
+                </label>
+
+                <select
+                  className="w-full rounded-lg border border-[#B8860B]/40 bg-[#F3EBDD] px-3 py-3 text-sm text-[#111111] outline-none focus:border-[#E6B325]"
+                  value={f.gender}
+                  onChange={(e) => set("gender", e.target.value)}
+                >
+                  <option value="">Any Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+              </div>
+
+              {/* HEIGHT FILTER */}
+              <div className="mb-5">
+                <div className="mb-2 flex justify-between">
+                  <label className="text-xs font-bold uppercase text-[#292929]">
+                    Minimum Height
+                  </label>
+
+                  <span className="text-sm font-bold text-[#B8860B]">
+                    {f.h} cm
                   </span>
-                ))}
+                </div>
+
+                <input
+                  type="range"
+                  min="150"
+                  max="190"
+                  value={f.h}
+                  onChange={(e) => set("h", Number(e.target.value))}
+                  className="w-full accent-[#B8860B]"
+                />
+
+                <div className="flex justify-between text-xs text-[#292929]/60">
+                  <span>150 cm</span>
+                  <span>190 cm</span>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-o btn-sm" onClick={handleClearSelection}>
-                Clear all
+
+              {/* WEIGHT FILTER */}
+              <div className="mb-6">
+                <div className="mb-2 flex justify-between">
+                  <label className="text-xs font-bold uppercase text-[#292929]">
+                    Minimum Weight
+                  </label>
+
+                  <span className="text-sm font-bold text-[#B8860B]">
+                    {f.w} kg
+                  </span>
+                </div>
+
+                <input
+                  type="range"
+                  min="40"
+                  max="100"
+                  value={f.w}
+                  onChange={(e) => set("w", Number(e.target.value))}
+                  className="w-full accent-[#B8860B]"
+                />
+
+                <div className="flex justify-between text-xs text-[#292929]/60">
+                  <span>40 kg</span>
+                  <span>100 kg</span>
+                </div>
+              </div>
+
+              {/* RESET FILTERS */}
+              <button
+                className="w-full rounded-lg bg-[#E6B325] px-4 py-3 text-xs font-black uppercase tracking-wider text-[#111111] transition hover:bg-[#B8860B]"
+                onClick={() => setF(INIT)}
+              >
+                Reset Filters
               </button>
-              <Link href={bookingHref} className="btn btn-sm">
-                Book Selected ({selectedStaffItems.length}) →
-              </Link>
             </div>
-          </div>
-        </div>
-      )}
+          </aside>
 
-      <div className="grid gap-6 md:grid-cols-[250px_1fr]">
-        <aside className="card h-fit">
-          <h3>Filters</h3>
+          {/* RIGHT SIDE — STAFF CARDS */}
+          <div className="min-w-0">
 
-          <label className="label">Search (specialization, language, city)</label>
-          <input
-            type="search"
-            className="input"
-            placeholder="e.g. Tamil, Salem, VIP"
-            value={filters.query}
-            onChange={(e) => setFilter("query", e.target.value)}
-          />
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#292929]/80">
+                <strong className="text-[#B8860B]">
+                  {list.length}
+                </strong>{" "}
+                profile(s) found
+              </p>
 
-          <label className="label">Service</label>
-          <select
-            className="input"
-            value={filters.service}
-            onChange={(e) => setFilter("service", e.target.value)}
-          >
-            <option value="">All</option>
-            {services.map((s) => (
-              <option key={s.slug} value={s.name}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <label className="label">Gender</label>
-          <select
-            className="input"
-            value={filters.gender}
-            onChange={(e) => setFilter("gender", e.target.value)}
-          >
-            <option value="">Any</option>
-            <option value="Male">Male</option>
-            <option value="Female">Female</option>
-          </select>
-
-          <label className="label">Min experience: {filters.minExp} yrs</label>
-          <input
-            type="range"
-            min="0"
-            max="10"
-            value={filters.minExp}
-            onChange={(e) => setFilter("minExp", +e.target.value)}
-            className="w-full accent-yellow-500"
-          />
-
-          <label className="label">Min height: {filters.minHeight} cm</label>
-          <input
-            type="range"
-            min="150"
-            max="190"
-            value={filters.minHeight}
-            onChange={(e) => setFilter("minHeight", +e.target.value)}
-            className="w-full accent-yellow-500"
-          />
-
-          <label className="label">Min weight: {filters.minWeight} kg</label>
-          <input
-            type="range"
-            min="40"
-            max="110"
-            value={filters.minWeight}
-            onChange={(e) => setFilter("minWeight", +e.target.value)}
-            className="w-full accent-yellow-500"
-          />
-
-          <button type="button" className="btn btn-sm mt-4" onClick={() => setFilters(INIT_FILTERS)}>
-            Reset
-          </button>
-        </aside>
-
-        <div>
-          {loading && <div className="card text-sm text-stone-500">Loading staff profiles…</div>}
-
-          {error && (
-            <div role="alert" className="card border-l-4 border-red-500 bg-red-50 text-red-800">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm">{error}</p>
-                <button type="button" className="btn-o btn-sm" onClick={() => void loadCatalog()}>
-                  Retry
-                </button>
-              </div>
+              <span className="rounded-full border border-[#B8860B]/40 bg-[#E6B325]/20 px-4 py-2 text-xs font-bold tracking-wider text-[#805B00]">
+                SECURITY PROFESSIONALS
+              </span>
             </div>
-          )}
 
-          {!loading && !error && (
-            <>
-              <p className="mb-3 text-sm text-stone-500">{filtered.length} profile(s) found</p>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {filtered.map((item, index) => (
+            {/* STAFF CARD AREA */}
+            <div className="relative isolate min-h-[500px] overflow-hidden rounded-2xl border border-[#B8860B]/40 bg-gradient-to-br from-[#D5C3A3] via-[#E5D7BD] to-[#F3EBDD] p-3 shadow-lg sm:p-4">
+
+              <SmokeCursor />
+
+              <div className="relative z-10 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+                {list.map((s) => (
                   <StaffCard
-                    key={item.id}
-                    s={toCardStaff(item, index)}
-                    selected={selectedIds.includes(item.id)}
-                    onView={() => setViewedItem(item)}
-                    onToggleSelect={() => toggleStaff(item.id)}
+                    key={s.id}
+                    s={s}
+                    onView={setSel}
                   />
                 ))}
               </div>
-              {filtered.length === 0 && (
-                <div className="card mt-2 text-sm text-stone-500">
-                  No staff profiles match your filters. Try relaxing the filters.
+
+              {/* EMPTY STATE */}
+              {!list.length && (
+                <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+                  <h3 className="text-xl font-bold text-[#111111]">
+                    No Profiles Found
+                  </h3>
+
+                  <p className="mt-2 text-sm text-[#292929]/70">
+                    No matching team members. Try relaxing the filters.
+                  </p>
+
+                  <button
+                    className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111]"
+                    onClick={() => setF(INIT)}
+                  >
+                    Clear Filters
+                  </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+
+        {/* STAFF DETAILS MODAL */}
+        <Modal
+          open={!!sel}
+          onClose={() => setSel(null)}
+          title={sel?.name}
+        >
+          {sel && (
+            <>
+              <p className="text-stone-500">
+                {sel.service} · {sel.model}
+              </p>
+
+              <div className="my-3 grid grid-cols-2 gap-2 text-sm">
+                {(
+                  [
+                    ["Gender", sel.gender],
+                    ["Height", `${sel.height} cm`],
+                    ["Weight", `${sel.weight} kg`],
+                    ["Experience", `${sel.exp} years`],
+                    ["Specialization", sel.spec],
+                    ["Languages", sel.lang],
+                    ["Location", sel.loc],
+                    ["Price", `${inr(sel.price)} / event`],
+                  ] as string[][]
+                ).map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="rounded-lg border border-[#B8860B]/20 bg-[#F3EBDD] p-2"
+                  >
+                    <span className="mb-1 block text-xs text-stone-500">
+                      {k}
+                    </span>
+
+                    <span className="font-semibold text-neutral-800">
+                      {v}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <Link
+                href={`/customer/booking?staff=${encodeURIComponent(sel.name)}`}
+                className="btn block text-center"
+              >
+                Book {sel.name}
+              </Link>
             </>
           )}
-        </div>
-      </div>
+        </Modal>
+      </section>
 
-      <Modal open={Boolean(viewedItem)} onClose={() => setViewedItem(null)} title={viewedItem?.displayName}>
-        {viewedItem && (
-          <>
-            <p className="text-stone-500">{viewedItem.serviceCategory} · Consultancy</p>
-            <div className="my-3 grid grid-cols-2 gap-2 text-sm">
-              {(
-                [
-                  ["Gender", viewedItem.gender],
-                  ["Height", `${viewedItem.heightCm} cm`],
-                  ["Weight", `${viewedItem.weightKg} kg`],
-                  ["Experience", `${viewedItem.experienceYears} years`],
-                  ["Specialization", viewedItem.specialization],
-                  ["Languages", viewedItem.languages],
-                  ["Location", viewedItem.location],
-                  [
-                    "Price",
-                    viewedItem.consultancyPriceInr
-                      ? `${inr(viewedItem.consultancyPriceInr)} / event`
-                      : "Quote on request",
-                  ],
-                ] as string[][]
-              ).map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-stone-50 p-2">
-                  <span className="block text-xs text-stone-500">{k}</span>
-                  {v}
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={selectedIds.includes(viewedItem.id) ? "btn-o btn-sm" : "btn btn-sm"}
-                onClick={() => toggleStaff(viewedItem.id)}
-              >
-                {selectedIds.includes(viewedItem.id) ? "Remove from selection" : "Select for Consultancy"}
-              </button>
-              <Link
-                href={bookingHref}
-                onClick={() => {
-                  if (!selectedIds.includes(viewedItem.id)) toggleStaff(viewedItem.id);
-                }}
-                className="btn btn-sm"
-              >
-                Continue to Booking →
-              </Link>
-            </div>
-          </>
-        )}
-      </Modal>
-    </section>
+      {/* 04 — OUR SPECIALIZATIONS */}
+      <TeamSpecializations />
+
+      {/* 05 — STRENGTH + TRUST */}
+      <TeamStrengthTrust />
+
+      {/* 06 — OUR TEAM IN ACTION */}
+      <TeamInAction />
+
+      {/* 07 — CLIENT TESTIMONIALS */}
+      <TeamTestimonials />
+
+      {/* 08 — FINAL BOOKING CTA */}
+      <TeamFinalCTA />
+
+    </div>
   );
 }

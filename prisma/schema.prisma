@@ -695,3 +695,166 @@ model Staff {
   @@index([category])
   @@map("staff")
 }
+// ==============================
+// GALLERY MODELS
+// ==============================
+
+model Gallery {
+  id        Int      @id @default(autoincrement())
+  title     String
+  category  String
+  imageData Bytes
+  mimeType  String
+  createdAt DateTime @default(now())
+
+  @@index([category])
+  @@map("gallery")
+}
+
+model DeletedStaticGallery {
+  id        Int      @id @default(autoincrement())
+  imageId   Int      @unique
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_static_gallery")
+}
+
+model AdminGalleryCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  mappings GalleryCategoryMapping[]
+
+  @@map("admin_gallery_categories")
+}
+
+model CustomerGalleryCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  mappings GalleryCategoryMapping[]
+
+  @@map("customer_gallery_categories")
+}
+
+model GalleryCategoryMapping {
+  id                 Int      @id @default(autoincrement())
+  adminCategoryId    Int
+  customerCategoryId Int
+  createdAt          DateTime @default(now())
+
+  adminCategory AdminGalleryCategory @relation(fields: [adminCategoryId], references: [id], onDelete: Cascade)
+
+  customerCategory CustomerGalleryCategory @relation(fields: [customerCategoryId], references: [id], onDelete: Cascade)
+
+  @@unique([adminCategoryId, customerCategoryId])
+  @@index([customerCategoryId])
+  @@map("gallery_category_mappings")
+}
+
+// ==============================
+// AVAILABILITY ENUMS
+// ==============================
+
+enum StaffAvailabilityStatus {
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum StaffLeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum StaffAssignmentStatus {
+  ASSIGNED
+  REMOVED
+  COMPLETED
+}
+
+// ==============================
+// STAFF AVAILABILITY
+// ==============================
+
+model StaffAvailability {
+  id        Int                     @id @default(autoincrement())
+  staffId   Int
+  startAt   DateTime
+  endAt     DateTime
+  status    StaffAvailabilityStatus @default(AVAILABLE)
+  note      String?
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+
+  @@index([staffId, startAt, endAt])
+  @@map("staff_availability")
+}
+
+// ==============================
+// STAFF LEAVE MANAGEMENT
+// ==============================
+
+model StaffLeave {
+  id        Int              @id @default(autoincrement())
+  staffId   Int
+  startAt   DateTime
+  endAt     DateTime
+  reason    String
+  status    StaffLeaveStatus @default(PENDING)
+  adminNote String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([staffId, startAt, endAt])
+  @@index([status])
+  @@map("staff_leaves")
+}
+
+// ==============================
+// EVENT STAFF ASSIGNMENT
+// ==============================
+
+model StaffAssignment {
+  id         Int                   @id @default(autoincrement())
+  staffId    Int
+  bookingId  String
+  startAt    DateTime
+  endAt      DateTime
+  location   String?
+  notes      String?
+  status     StaffAssignmentStatus @default(ASSIGNED)
+  assignedAt DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  attendance StaffAttendance?
+
+  @@index([staffId, startAt, endAt])
+  @@index([bookingId])
+  @@index([status])
+  @@map("staff_assignments")
+}
+
+// ==============================
+// STAFF ATTENDANCE
+// ==============================
+
+model StaffAttendance {
+  id           Int       @id @default(autoincrement())
+  assignmentId Int       @unique
+  checkIn      DateTime?
+  checkOut     DateTime?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  assignment StaffAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@map("staff_attendance")
+}

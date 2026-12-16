@@ -1,13 +1,17 @@
-import { BookingDraftProvider } from "@/context/BookingDraftContext";
 
-export default function CustomerLayout({
+import { BookingDraftProvider } from "@/context/BookingDraftContext";
+import CustomerLayout from "@/portals/customer/layouts/CustomerLayout";
+
+export default function CustomerAppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
     <BookingDraftProvider>
-      {children}
+      <CustomerLayout>
+        {children}
+      </CustomerLayout>
     </BookingDraftProvider>
   );
 }
