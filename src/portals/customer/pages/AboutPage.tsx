@@ -1,0 +1,4 @@
+export default function About(){return(<section className="mx-auto max-w-6xl px-4 py-12"><h1 className="mb-5 text-4xl">About Salem Bouncers</h1><div className="grid gap-4 md:grid-cols-3">
+<div className="card"><p>Salem Bouncers is a bouncer and event management service based in Ammapet, Salem. Our trained staff ensure safety, discipline and a great guest experience.</p><p className="mt-2 text-xs text-stone-500">Generic content, to be replaced with the client's final story.</p></div>
+<div className="card"><h3>What we do</h3><p className="mt-1 text-sm">Celebrity & VIP protection, wedding events, stage decoration, welcome girls, lady bouncers and PSO.</p></div>
+<div className="card"><h3>Why choose us</h3><ul className="mt-1 text-sm"><li>✔ Trained, verified staff</li><li>✔ Transparent quotations</li><li>✔ Clash-free scheduling</li></ul></div></div></section>);}
