@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -13,48 +12,53 @@ type LogoIntroProps = {
   onComplete?: () => void;
 };
 
-// Replays after a full browser reload, but not during
-// normal client-side navigation in the same page session.
+// Play once per browser page session.
+// Replay after a full browser reload.
 let logoIntroAlreadyPlayed = false;
+
+const INTRO_VIDEO =
+  "/videos/salem-bouncers-logo-optimized.mp4";
 
 export default function LogoIntro({
   onComplete,
 }: LogoIntroProps) {
-  // Start visible so the footer cannot flash before the intro.
   const [showIntro, setShowIntro] = useState(true);
   const [exiting, setExiting] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+
   const finishedRef = useRef(false);
   const effectStartedRef = useRef(false);
   const callbackRef = useRef(onComplete);
-  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
-  const previousScrollRestoration = useRef<"auto" | "manual" | null>(
-    null
-  );
+
+  const finishTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stallTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const watchdogTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const previousScrollRestoration =
+    useRef<"auto" | "manual" | null>(null);
 
   useEffect(() => {
     callbackRef.current = onComplete;
   }, [onComplete]);
 
-  // Run before the browser paints.
-  // This prevents the restored footer position from appearing.
+  // Handle browser reload and client-side navigation.
   useLayoutEffect(() => {
     if (effectStartedRef.current) return;
 
     effectStartedRef.current = true;
 
     if (logoIntroAlreadyPlayed) {
-      // This is a normal client-side navigation.
-      // Hide the intro before the browser paints.
       setShowIntro(false);
       callbackRef.current?.();
       return;
     }
 
-    // This is the first load after a browser reload.
     logoIntroAlreadyPlayed = true;
 
     previousScrollRestoration.current =
@@ -64,26 +68,75 @@ export default function LogoIntro({
     window.scrollTo(0, 0);
   }, []);
 
+  // Clear buffering timer.
+  const clearStallTimer = useCallback(() => {
+    if (stallTimerRef.current) {
+      clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  }, []);
+
+  // Finish intro while keeping the screen black.
   const finishIntro = useCallback(() => {
     if (finishedRef.current) return;
 
     finishedRef.current = true;
+
+    clearStallTimer();
+
+    if (watchdogTimerRef.current) {
+      clearTimeout(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+
+    // Fade out only the video.
+    // The black background remains fully visible.
     setExiting(true);
 
     videoRef.current?.pause();
 
     finishTimerRef.current = setTimeout(() => {
+      // Notify the parent only after the black transition
+      // is complete. The parent can now mount the next scene.
       setShowIntro(false);
       callbackRef.current?.();
       finishTimerRef.current = null;
-    }, 1000);
-  }, []);
+    }, 800);
+  }, [clearStallTimer]);
 
-  // Keep the page locked while the intro is visible.
+  // Detect prolonged video buffering.
+  const handleStall = useCallback(() => {
+    if (finishedRef.current) return;
+
+    clearStallTimer();
+
+    stallTimerRef.current = setTimeout(() => {
+      const video = videoRef.current;
+
+      if (
+        video &&
+        !video.paused &&
+        !video.ended &&
+        video.readyState < 3
+      ) {
+        console.warn(
+          "Intro video buffering for too long. Closing intro safely."
+        );
+
+        finishIntro();
+      }
+
+      stallTimerRef.current = null;
+    }, 12000);
+  }, [clearStallTimer, finishIntro]);
+
+  // Lock scrolling and start video.
   useEffect(() => {
     if (!showIntro) return;
 
-    const previousBodyOverflow = document.body.style.overflow;
+    const previousBodyOverflow =
+      document.body.style.overflow;
+
     const previousHtmlOverflow =
       document.documentElement.style.overflow;
 
@@ -93,23 +146,43 @@ export default function LogoIntro({
     const video = videoRef.current;
 
     if (video && !finishedRef.current) {
+      watchdogTimerRef.current = setTimeout(() => {
+        console.warn("Intro playback timeout.");
+        finishIntro();
+      }, 25000);
+
       video.play().catch((error) => {
-        console.error("Logo intro autoplay failed:", error);
+        console.error(
+          "Intro video playback failed:",
+          error
+        );
+
+        finishIntro();
       });
     }
 
     return () => {
-      document.body.style.overflow = previousBodyOverflow;
+      document.body.style.overflow =
+        previousBodyOverflow;
+
       document.documentElement.style.overflow =
         previousHtmlOverflow;
     };
-  }, [showIntro]);
+  }, [showIntro, finishIntro]);
 
-  // Clean up the exit timer if the component unmounts.
+  // Clean up all timers and media.
   useEffect(() => {
     return () => {
       if (finishTimerRef.current) {
         clearTimeout(finishTimerRef.current);
+      }
+
+      if (watchdogTimerRef.current) {
+        clearTimeout(watchdogTimerRef.current);
+      }
+
+      if (stallTimerRef.current) {
+        clearTimeout(stallTimerRef.current);
       }
 
       videoRef.current?.pause();
@@ -125,32 +198,37 @@ export default function LogoIntro({
 
   return (
     <div
-      className={`fixed inset-0 z-[100000] h-[100dvh] w-full overflow-hidden bg-black transition-opacity duration-1000 ${
-        exiting
-          ? "pointer-events-none opacity-0"
-          : "opacity-100"
-      }`}
+      className="fixed inset-0 z-[100000] h-[100dvh] w-full overflow-hidden bg-black"
     >
+      {/* Video fades out, but the black background never disappears. */}
       <video
         ref={videoRef}
-        className="absolute inset-0 h-full w-full object-cover"
-        src="/videos/salem-bouncers-logo.mp4"
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-800 ${
+          exiting ? "opacity-0" : "opacity-100"
+        }`}
+        src={INTRO_VIDEO}
         autoPlay
         muted
         playsInline
         preload="auto"
+        onPlaying={clearStallTimer}
+        onCanPlay={clearStallTimer}
+        onWaiting={handleStall}
+        onStalled={handleStall}
         onEnded={finishIntro}
         onError={() => {
           console.error(
-            "Logo video could not load. Check public/videos/salem-bouncers-logo.mp4"
+            "Intro video could not load:",
+            INTRO_VIDEO
           );
+
           finishIntro();
         }}
       />
 
       {!exiting && (
         <>
-          <div className="absolute inset-0 bg-black/10" />
+          <div className="pointer-events-none absolute inset-0 bg-black/10" />
 
           <button
             type="button"
@@ -160,7 +238,7 @@ export default function LogoIntro({
             SKIP INTRO →
           </button>
 
-          <div className="absolute bottom-10 left-0 right-0 text-center">
+          <div className="pointer-events-none absolute bottom-10 left-0 right-0 text-center">
             <p className="text-[10px] tracking-[0.45em] text-[#F5D477]">
               SALEM BOUNCERS
             </p>

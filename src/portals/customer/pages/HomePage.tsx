@@ -18,6 +18,11 @@ import BouncerProtectionDivider from "@/portals/customer/components/BouncerProte
 import FadeContent from "@/portals/customer/components/FadeContent";
 import DepthCarousel from "@/portals/customer/components/DepthCarousel";
 
+
+// This module-level flag survives Next.js client-side route navigation.
+// A full browser reload creates a fresh document and resets the flag.
+let homeIntroPlayedInThisDocument = false;
+
 type ApplicationForm = {
   name: string;
   gender: string;
@@ -462,36 +467,58 @@ function ScatterText({
 }
 
 /* ==========================================
-   WIDER CIRCULAR BOOKING CAROUSEL
+   OPTIMIZED CIRCULAR BOOKING CAROUSEL
+
+   - Direct DOM rotation updates
+   - No React render on every animation frame
+   - Only active video plays
+   - Videos pause when carousel is offscreen
+   - Automatic rotation pauses on hover/drag
+   - Smooth drag, momentum and snap effects
 ========================================== */
 
 function CircularBookingCarousel() {
-  const [rotation, setRotation] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSnapping, setIsSnapping] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
 
   const rotationRef = useRef(0);
   const dragging = useRef(false);
   const lastX = useRef(0);
   const lastTime = useRef(0);
   const velocity = useRef(0);
+
   const animationFrame = useRef<number | null>(null);
+  const activeIndexRef = useRef(0);
 
   const cardCount = bookingSteps.length;
   const stepAngle = 360 / cardCount;
 
+  // Update carousel rotation without React re-rendering.
   const updateRotation = (value: number) => {
     rotationRef.current = value;
-    setRotation(value);
+
+    if (ringRef.current) {
+      ringRef.current.style.transform =
+        `translate3d(-50%, -50%, 0) rotateY(${value}deg)`;
+    }
 
     const normalized = ((-value % 360) + 360) % 360;
     const nearest = Math.round(normalized / stepAngle) % cardCount;
 
-    setActiveIndex(nearest);
+    if (activeIndexRef.current !== nearest) {
+      activeIndexRef.current = nearest;
+      setActiveIndex(nearest);
+    }
   };
 
+  // Stop active animation.
   const stopAnimation = () => {
     if (animationFrame.current !== null) {
       cancelAnimationFrame(animationFrame.current);
@@ -499,8 +526,55 @@ function CircularBookingCarousel() {
     }
   };
 
+  // Observe carousel visibility.
   useEffect(() => {
-    if (isHovered || isDragging || isSnapping) return;
+    const element = viewportRef.current;
+
+    if (!element) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsVisible(entry.isIntersecting);
+      },
+      {
+        threshold: 0.1,
+      }
+    );
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, []);
+
+  // Play only the active video.
+  useEffect(() => {
+    videoRefs.current.forEach((video, index) => {
+      if (!video) return;
+
+      if (isVisible && index === activeIndex) {
+        const playPromise = video.play();
+
+        if (playPromise) {
+          playPromise.catch(() => {
+            // Safely handle browser autoplay restrictions.
+          });
+        }
+      } else {
+        video.pause();
+      }
+    });
+  }, [activeIndex, isVisible]);
+
+  // Automatic rotation.
+  useEffect(() => {
+    if (
+      !isVisible ||
+      isHovered ||
+      isDragging ||
+      isSnapping
+    ) {
+      return;
+    }
 
     let frame = 0;
     let previousTime = 0;
@@ -517,14 +591,16 @@ function CircularBookingCarousel() {
       }
 
       previousTime = time;
+
       frame = requestAnimationFrame(autoRotate);
     };
 
     frame = requestAnimationFrame(autoRotate);
 
     return () => cancelAnimationFrame(frame);
-  }, [isHovered, isDragging, isSnapping]);
+  }, [isVisible, isHovered, isDragging, isSnapping]);
 
+  // Smooth snap animation.
   const snapToNearest = (current: number) => {
     stopAnimation();
     setIsSnapping(true);
@@ -536,7 +612,11 @@ function CircularBookingCarousel() {
     const duration = 420;
 
     const animateSnap = (now: number) => {
-      const progress = Math.min((now - began) / duration, 1);
+      const progress = Math.min(
+        (now - began) / duration,
+        1
+      );
+
       const eased = 1 - Math.pow(1 - progress, 4);
 
       updateRotation(start + difference * eased);
@@ -555,6 +635,7 @@ function CircularBookingCarousel() {
       requestAnimationFrame(animateSnap);
   };
 
+  // Pointer down.
   const handlePointerDown = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
@@ -570,6 +651,7 @@ function CircularBookingCarousel() {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  // Pointer movement.
   const handlePointerMove = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
@@ -578,6 +660,7 @@ function CircularBookingCarousel() {
     const now = performance.now();
     const delta = event.clientX - lastX.current;
     const elapsed = Math.max(now - lastTime.current, 1);
+
     const movement = delta * 0.42;
 
     velocity.current = movement / elapsed;
@@ -588,6 +671,7 @@ function CircularBookingCarousel() {
     lastTime.current = now;
   };
 
+  // Release pointer and apply momentum.
   const handlePointerUp = () => {
     if (!dragging.current) return;
 
@@ -602,28 +686,36 @@ function CircularBookingCarousel() {
     const coast = () => {
       if (Math.abs(speed) > 0.12) {
         updateRotation(rotationRef.current + speed);
+
         speed *= 0.94;
 
-        animationFrame.current = requestAnimationFrame(coast);
+        animationFrame.current =
+          requestAnimationFrame(coast);
       } else {
         animationFrame.current = null;
         snapToNearest(rotationRef.current);
       }
     };
 
-    animationFrame.current = requestAnimationFrame(coast);
+    animationFrame.current =
+      requestAnimationFrame(coast);
   };
 
+  // Focus a selected card.
   const focusCard = (index: number) => {
     stopAnimation();
 
     const target = -index * stepAngle;
     const current = rotationRef.current;
-    const turns = Math.round((current - target) / 360);
+
+    const turns = Math.round(
+      (current - target) / 360
+    );
 
     snapToNearest(target + turns * 360);
   };
 
+  // Previous and next buttons.
   const moveBy = (direction: number) => {
     stopAnimation();
 
@@ -632,12 +724,20 @@ function CircularBookingCarousel() {
     );
   };
 
+  // Cleanup.
   useEffect(() => {
-    return () => stopAnimation();
+    return () => {
+      stopAnimation();
+
+      videoRefs.current.forEach((video) => {
+        video?.pause();
+      });
+    };
   }, []);
 
   return (
     <div className="relative mx-auto w-full max-w-7xl">
+
       {/* GOLD AMBIENT GLOW */}
 
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E6B325]/15 blur-[110px]" />
@@ -647,6 +747,7 @@ function CircularBookingCarousel() {
       {/* CAROUSEL VIEWPORT */}
 
       <div
+        ref={viewportRef}
         className="relative mx-auto h-[490px] w-full select-none overflow-hidden [perspective:1500px] sm:h-[540px] lg:h-[570px]"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -660,28 +761,26 @@ function CircularBookingCarousel() {
           cursor: isDragging ? "grabbing" : "grab",
         }}
       >
+
         {/* EDGE FADE */}
 
         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[#E8DDCE] to-transparent sm:w-24 lg:w-32" />
 
         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[#E8DDCE] to-transparent sm:w-24 lg:w-32" />
 
-        {/* ROTATING CARDS */}
+        {/* ROTATING 3D CARDS */}
 
         <div
+          ref={ringRef}
           className="absolute left-1/2 top-1/2 h-0 w-0 [transform-style:preserve-3d]"
           style={{
-            transform: `translate3d(-50%, -50%, 0) rotateY(${rotation}deg)`,
+            transform:
+              "translate3d(-50%, -50%, 0) rotateY(0deg)",
           }}
         >
           {bookingSteps.map((step, index) => {
             const angle = index * stepAngle;
-
-            const relative =
-              ((angle + rotation) % 360 + 360) % 360;
-
-            const distance = Math.min(relative, 360 - relative);
-            const isActive = distance < stepAngle / 2;
+            const isActive = activeIndex === index;
 
             return (
               <button
@@ -696,10 +795,14 @@ function CircularBookingCarousel() {
                     event.currentTarget.getBoundingClientRect();
 
                   const x =
-                    (event.clientX - rect.left) / rect.width - 0.5;
+                    (event.clientX - rect.left) /
+                      rect.width -
+                    0.5;
 
                   const y =
-                    (event.clientY - rect.top) / rect.height - 0.5;
+                    (event.clientY - rect.top) /
+                      rect.height -
+                    0.5;
 
                   event.currentTarget.style.setProperty(
                     "--bend-x",
@@ -737,16 +840,20 @@ function CircularBookingCarousel() {
                   transformStyle: "preserve-3d",
                 }}
               >
+
                 {/* VIDEO */}
 
                 <div className="relative aspect-[4/5] overflow-hidden bg-black">
+
                   <video
+                    ref={(element) => {
+                      videoRefs.current[index] = element;
+                    }}
                     src={step.video}
-                    autoPlay
                     muted
                     loop
                     playsInline
-                    preload="metadata"
+                    preload="none"
                     draggable={false}
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
@@ -772,6 +879,7 @@ function CircularBookingCarousel() {
                   {/* CONTENT */}
 
                   <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7">
+
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E6B325]/50 bg-black/60 text-2xl shadow-[0_0_20px_rgba(230,179,37,0.12)] backdrop-blur-md">
                       {step.icon}
                     </div>
@@ -791,11 +899,13 @@ function CircularBookingCarousel() {
                         {step.detail}
                       </span>
                     </div>
+
                   </div>
 
                   {/* BOTTOM GOLD LIGHT */}
 
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-[#F5D477] to-transparent opacity-80" />
+
                 </div>
               </button>
             );
@@ -806,6 +916,7 @@ function CircularBookingCarousel() {
       {/* CONTROLS */}
 
       <div className="relative z-20 mt-3 flex flex-col items-center justify-center gap-5 sm:flex-row">
+
         <button
           type="button"
           onClick={() => moveBy(-1)}
@@ -839,6 +950,7 @@ function CircularBookingCarousel() {
         >
           →
         </button>
+
       </div>
 
       <p className="mt-5 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-600">
@@ -846,6 +958,7 @@ function CircularBookingCarousel() {
           ? "Move your cursor away to resume automatic rotation"
           : "Automatic rotation · Drag to control · Click to focus"}
       </p>
+
     </div>
   );
 }
@@ -855,9 +968,53 @@ function CircularBookingCarousel() {
 ========================================== */
 
 export default function Home() {
-  const [logoFinished, setLogoFinished] = useState(false);
-  const [scrollSceneReady, setScrollSceneReady] = useState(false);
-  const [scrollSceneFinished, setScrollSceneFinished] = useState(false);
+  // On the first visit in this browser document, play the complete intro.
+  // When Home is mounted again by client-side navigation, skip straight to
+  // the normal homepage. A hard refresh resets the module flag automatically.
+  const playIntroOnThisMount = useRef(!homeIntroPlayedInThisDocument);
+
+  const [logoFinished, setLogoFinished] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
+  const [scrollSceneReady, setScrollSceneReady] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
+  const [scrollSceneFinished, setScrollSceneFinished] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
+
+  // Mark the intro as started for this browser document. This flag is shared
+  // by later Home mounts during Next.js client-side navigation.
+  useEffect(() => {
+    if (playIntroOnThisMount.current) {
+      homeIntroPlayedInThisDocument = true;
+    }
+  }, []);
+
+  // The hero becomes available after the cinematic scroll scene finishes.
+  // Only the first-visit intro should automatically scroll down to the hero;
+  // returning to Home through navigation should not force a scroll jump.
+  const heroBannerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!playIntroOnThisMount.current || !scrollSceneFinished) return;
+
+    let secondFrame = 0;
+
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        heroBannerRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [scrollSceneFinished]);
 
   const handleLogoComplete = () => {
     setLogoFinished(true);
@@ -1050,7 +1207,14 @@ export default function Home() {
 
       {scrollSceneFinished && (
         <>
-          <HeroBanner />
+          {/* HERO BANNER: the page automatically scrolls here after the intro. */}
+          <main
+            id="hero-banner"
+            ref={heroBannerRef}
+            className="w-full scroll-mt-0"
+          >
+            <HeroBanner />
+          </main>
 
           <BouncerProtectionDivider />
 
@@ -1163,15 +1327,17 @@ export default function Home() {
 
           {/* VIP & CELEBRITY HIGHLIGHTS */}
 
-          <section className="bg-[#E8DDCE] py-12 text-black">
+          <section className="bg-[#E8DDCE] py-6 text-black sm:py-8">
             <div className="mx-auto max-w-6xl px-4">
               <FadeContent blur delay={60}>
-                <div className="mb-12 flex flex-col items-center text-center">
-                  <h2 className="mb-7 text-3xl font-black tracking-tight text-[#171717] sm:text-4xl lg:text-5xl">
+                {/* COMPACT HEADING */}
+
+                <div className="mb-6 flex flex-col items-center text-center sm:mb-8">
+                  <h2 className="mb-4 text-3xl font-black tracking-tight text-[#171717] sm:text-4xl lg:text-5xl">
                     <ScrambledText text="VIP & Celebrity Highlights" />
                   </h2>
 
-                  <div className="mb-5 inline-flex items-center gap-3 rounded-full border border-[#A87912]/30 bg-[#E6B325]/10 px-5 py-2">
+                  <div className="mb-4 inline-flex items-center gap-3 rounded-full border border-[#A87912]/30 bg-[#E6B325]/10 px-5 py-2">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-[#B8860B]" />
 
                     <p className="text-[11px] font-extrabold tracking-[0.3em] text-[#A87912]">
@@ -1179,7 +1345,7 @@ export default function Home() {
                     </p>
                   </div>
 
-                  <h3 className="text-3xl font-black tracking-tight text-[#171717] sm:text-4xl lg:text-5xl">
+                  <h3 className="text-2xl font-black tracking-tight text-[#171717] sm:text-3xl lg:text-4xl">
                     <ScrambledText text="Protecting the" />{" "}
                     <ScrambledText
                       text="Extraordinary"
@@ -1187,19 +1353,19 @@ export default function Home() {
                     />
                   </h3>
 
-                  <p className="mt-5 max-w-2xl text-sm leading-7 text-stone-600 sm:text-base">
+                  <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600 sm:text-base">
                     Professional security and premium event management for
                     weddings, celebrity appearances, stage launches and special
                     occasions. Every moment deserves exceptional protection.
                   </p>
 
-                  <div className="mt-7 h-[3px] w-28 rounded-full bg-gradient-to-r from-transparent via-[#B8860B] to-transparent" />
+                  <div className="mt-5 h-[3px] w-24 rounded-full bg-gradient-to-r from-transparent via-[#B8860B] to-transparent" />
                 </div>
 
-                {/* PREMIUM LARGE CAROUSEL */}
+                {/* COMPACT PREMIUM CAROUSEL */}
 
-                <div className="relative -mx-3 overflow-hidden rounded-3xl border border-[#A87912]/15 bg-gradient-to-b from-[#E9DFCF] to-[#DED0BC] px-1 py-8 sm:mx-0 sm:px-5 sm:py-12">
-                  <div className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E6B325]/20 blur-[100px]" />
+                <div className="relative overflow-hidden rounded-3xl border border-[#A87912]/15 bg-gradient-to-b from-[#E9DFCF] to-[#DED0BC] px-1 py-3 sm:px-4 sm:py-5">
+                  <div className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E6B325]/15 blur-[90px]" />
 
                   <DepthCarousel
                     items={highlights.map((item) => ({
@@ -1210,15 +1376,15 @@ export default function Home() {
                       location: item.location,
                       description: item.description,
                     }))}
-                    depth={380}
-                    spread={145}
-                    tilt={22}
-                    perspective={1500}
+                    depth={300}
+                    spread={115}
+                    tilt={18}
+                    perspective={1300}
                     visibleCards={3}
                     falloff={0.2}
-                    blur={5}
-                    cardWidth={580}
-                    cardHeight={980}
+                    blur={4}
+                    cardWidth={460}
+                    cardHeight={650}
                     radius={22}
                     duration={1000}
                     autoplayDelay={4200}
@@ -1228,7 +1394,9 @@ export default function Home() {
                   />
                 </div>
 
-                <div className="mt-8 flex flex-col items-center justify-center gap-3 text-center">
+                {/* COMPACT FOOTER TEXT */}
+
+                <div className="mt-5 flex flex-col items-center justify-center gap-2 text-center">
                   <div className="flex items-center gap-2">
                     <span className="h-px w-10 bg-[#B8860B]/50" />
 
@@ -1239,7 +1407,7 @@ export default function Home() {
                     <span className="h-px w-10 bg-[#B8860B]/50" />
                   </div>
 
-                  <p className="max-w-xl text-xs leading-6 text-stone-600">
+                  <p className="max-w-xl text-xs leading-5 text-stone-600">
                     Illustrative sample photography. Actual client event
                     photographs should be displayed only with permission.
                   </p>
@@ -1276,20 +1444,20 @@ export default function Home() {
 
                     <div className="p-5 sm:p-7">
                       <p className="text-[10px] font-bold tracking-[0.3em] text-[#E6B325]">
-                        {highlights[activeHighlight].category}
+                        {highlights[activeHighlight as number].category}
                       </p>
 
                       <h3 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                        {highlights[activeHighlight].title}
+                        {highlights[activeHighlight as number].title}
                       </h3>
 
                       <p className="mt-2 text-sm text-stone-400">
-                        {highlights[activeHighlight].description}
+                        {highlights[activeHighlight as number].description}
                       </p>
 
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
                         <span className="text-xs text-stone-500">
-                          {highlights[activeHighlight].location}
+                          {highlights[activeHighlight as number].location}
                         </span>
 
                         <div className="flex gap-2">
@@ -1425,6 +1593,7 @@ export default function Home() {
                       </div>
 
                       <form onSubmit={handleSubmit} className="space-y-7">
+
                         {/* PERSONAL DETAILS */}
 
                         <div>

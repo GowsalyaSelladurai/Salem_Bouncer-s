@@ -858,3 +858,4 @@ model StaffAttendance {
 
   @@map("staff_attendance")
 }
+

@@ -9,7 +9,7 @@ import type { Staff } from "@/types";
 import Modal from "@/components/shared/Modal";
 import { inr } from "@/utils/format";
 
-import StaffCard from "../components/StaffCard";
+import StaffCard from "@/portals/customer/components/TeamStaffcard";
 import SmokeCursor from "../components/SmokeCursor";
 
 import TeamsHero from "@/portals/customer/components/TeamsHero";

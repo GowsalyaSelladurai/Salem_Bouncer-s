@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Rajdhani:wght@400;500;600;700&display=swap');
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -50,6 +51,31 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+
+    --team-background: #F2F2F2;
+    --team-yellow: #E6B325;
+    --team-gold: #B8860B;
+    --team-silver: #D6D6D6;
+    --team-charcoal: #292929;
+    --team-black: #111111;
+    --team-white: #FFFFFF;
+    --team-ivory: #FAF9F6;
+
+    --sbx-gold: #D9AD55;
+  --sbx-gold-light: #F5D995;
+  --sbx-gold-dark: #A87C32;
+
+  --sbx-background: #FFFFFF;
+  --sbx-surface: #F8F7F3;
+  --sbx-card: #FFFFFF;
+
+  --sbx-text: #292C30;
+  --sbx-muted: #777777;
+  --sbx-border: rgba(217, 173, 85, .3);
+
+  --font-cinematic: 'Cinzel', serif;
+  --font-modern: 'Manrope', sans-serif;
+  --font-tech: 'Rajdhani', sans-serif;
   }
  
   .dark {
@@ -95,14 +121,7 @@
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
 
-    --team-background: #F2F2F2;
-    --team-yellow: #E6B325;
-    --team-gold: #B8860B;
-    --team-silver: #D6D6D6;
-    --team-charcoal: #292929;
-    --team-black: #111111;
-    --team-white: #FFFFFF;
-    --team-ivory: #FAF9F6;
+   
   }
  
  
@@ -114,29 +133,59 @@
   
   body {
     background-color: #E8DDCE;
+    
     @apply antialiased bg-background text-foreground;
   }
  
   h1,
   h2,
   h3 {
+    
     @apply font-display uppercase tracking-wide leading-tight;
   }
- 
+
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-tech);
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+  
+  a {
+    transition: color .3s ease;
+  }
+
+  
+
+  :focus-visible {
+    outline: 2px solid var(--sbx-gold-light);
+    outline-offset: 3px;
+  }
+
+
   .theme {
     --font-heading: var(--font-sans);
-    --font-sans: var(--font-sans);
+    
   }
  
   * {
     border-color: var(--border);
     outline-color: var(--ring);
+    box-sizing: border-box;
   }
  
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
   }
-}
+  ::selection {
+    background: #E6B325;
+    color: #111111;
+  }
+
  
 /* =========================================
    REUSABLE COMPONENTS
@@ -1280,6 +1329,77 @@
  
 .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: #ffd76a;
+}
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+ 
+body {
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+ 
+* {
+  box-sizing: border-box;
+}
+ 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+ 
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+ 
+/* =========================================
+   SALEM BOUNCERS - SOFT BEIGE SCROLLBAR
+========================================= */
+ 
+html,
+body {
+  scrollbar-width: thin;
+  scrollbar-color: #c49a50 #e8ddce;
+}
+ 
+/* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 11px;
+}
+ 
+::-webkit-scrollbar-track {
+  background: #e8ddce;
+  border-left: 1px solid rgba(160, 120, 55, 0.12);
+}
+ 
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    #e8c987 0%,
+    #c49a50 50%,
+    #a77b32 100%
+  );
+  border: 2px solid #e8ddce;
+  border-radius: 20px;
+}
+ 
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    #f2dba7 0%,
+    #d4aa61 50%,
+    #b58a42 100%
+  );
+}
+ 
+::-webkit-scrollbar-corner {
+  background: #e8ddce;
 }
 
 /* =========================================
@@ -2960,6 +3080,7 @@
 .testimonial-section {
   position: relative;
   isolation: isolate;
+  overflow: clip;
   background: #F2F2F2;
   color: #292929;
 }
@@ -3594,3 +3715,77 @@
   }
 }
 
+/* =========================================
+   GLOBAL HORIZONTAL OVERFLOW PROTECTION
+========================================= */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Prevent decorative effects from expanding the viewport */
+.testimonial-section {
+  overflow-x: clip;
+}
+
+/* ==========================================
+   CINEMATIC TYPOGRAPHY UTILITIES
+========================================== */
+
+.sbx-font-heading {
+  font-family: var(--font-cinematic) !important;
+}
+
+.sbx-font-body {
+  font-family: var(--font-modern) !important;
+}
+
+.sbx-font-tech {
+  font-family: var(--font-tech) !important;
+}
+
+.sbx-gold-text {
+  color: var(--sbx-gold-light);
+  text-shadow: 0 0 18px rgba(217, 173, 85, .2);
+}
+
+.sbx-gold-border {
+  border: 1px solid var(--sbx-border);
+}
+
+/* Smooth scrollbar */
+
+::-webkit-scrollbar {
+  width: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: #111318;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    #F5D995,
+    #A87C32
+  );
+  border-radius: 20px;
+}
+
+/* Accessibility: respect reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
