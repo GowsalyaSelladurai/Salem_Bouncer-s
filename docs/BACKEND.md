@@ -156,7 +156,7 @@ See `.env.example` for the full annotated list.
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection (pooled URL if you use a pooler) |
-| `T_URL` | yes (for Prisma CLI) | t connection used by migrations; same as `DATABASE_URL` without a pooler |
+| `DIRECT_URL` | yes (for Prisma CLI) | Direct connection used by migrations; same as `DATABASE_URL` without a pooler |
 | `RATE_LIMIT_HASH_SECRET` | yes | ≥ 32 chars; keys the hashes of IPs/phones |
 | `ALLOWED_ORIGINS` | no | Comma-separated origins allowed to call the API |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS` | recommended | How to read the real client IP behind your host |

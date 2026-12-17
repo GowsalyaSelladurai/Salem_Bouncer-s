@@ -48,9 +48,8 @@ export const POST = withApiHandler("enquiries.create", async (request, { request
   });
 
   if (outcome.kind === "honeypot") {
-    // Look successful to the bot, but store nothing. The reference is not a real record.
+    // Look successful to the bot, but store nothing.
     const fake: EnquiryCreatedData = {
-      referenceNumber: `SB-ENQ-${String(100000 + Math.floor(Math.random() * 900000))}`,
       submittedAt: new Date().toISOString(),
       message: SUCCESS_MESSAGE,
     };
@@ -58,7 +57,6 @@ export const POST = withApiHandler("enquiries.create", async (request, { request
   }
 
   const data: EnquiryCreatedData = {
-    referenceNumber: outcome.receipt.referenceNumber,
     submittedAt: outcome.receipt.submittedAt.toISOString(),
     message: SUCCESS_MESSAGE,
   };

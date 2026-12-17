@@ -242,14 +242,6 @@ const bookingInputSchema = z
         });
         return z.NEVER;
       }
-      if (data.selectedPackages.length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["selectedPackages"],
-          message: "Select at least one package.",
-        });
-        return z.NEVER;
-      }
       const seen = new Set<string>();
       for (const item of data.selectedPackages) {
         if (seen.has(item.packageId)) {

@@ -44,6 +44,37 @@ enum NotificationStatus {
   ABANDONED // retry limit reached; needs manual attention (future admin "resend")
 }
 
+enum Gender {
+  MALE
+  FEMALE
+
+  @@map("gender")
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+
+  @@map("application_status")
+}
+
+enum PhotoViewType {
+  FRONT
+  RIGHT
+  LEFT
+  BACK
+
+  @@map("photo_view_type")
+}
+
+enum StaffStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("staff_status")
+}
+
 model Enquiry {
   id              String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   referenceNumber String @unique @db.VarChar(32)
@@ -555,10 +586,13 @@ model CommissionPayment {
   @@index([commissionRecordId, reversedAt, paidAt])
 }
 
+// ── Admin users (Admin Portal sign-in) ───────────────────────────────────────
+
 model User {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email          String    @unique @db.VarChar(254)
   name           String    @db.VarChar(120)
+  /// scrypt hash — never the plain password
   passwordHash   String    @map("password_hash") @db.VarChar(255)
   role           UserRole  @default(ADMIN)
   isActive       Boolean   @default(true) @map("is_active")
@@ -567,6 +601,96 @@ model User {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  reviewedApplications Application[] @relation("ApplicationReviewer")
+
   @@index([isActive])
   @@map("users")
+}
+
+// ── Customer Portal → Applications screen ────────────────────────────────────
+
+model Application {
+  id                String            @id @default(uuid()) @db.Uuid
+  /// Human-friendly sequence; shown in the UI as SB-APP-<1000 + applicationNo>
+  applicationNo     Int               @unique @default(autoincrement()) @map("application_no")
+  fullName          String            @map("full_name") @db.VarChar(120)
+  gender            Gender
+  mobileNumber      String            @map("mobile_number") @db.VarChar(10)
+  /// Stored lower-cased
+  email             String            @db.VarChar(254)
+  age               Int               @db.SmallInt
+  address           String            @db.Text
+  preferredCategory String            @map("preferred_category") @db.VarChar(80)
+  /// Experience option label exactly as chosen in the form, e.g. "3–5 years"
+  experience        String            @db.VarChar(40)
+  /// Numeric years derived on the server from the experience option
+  experienceYears   Int               @default(0) @map("experience_years") @db.SmallInt
+  heightCm          Int               @map("height_cm") @db.SmallInt
+  weightKg          Int?              @map("weight_kg") @db.SmallInt
+  additionalDetails String?           @map("additional_details") @db.Text
+  status            ApplicationStatus @default(PENDING)
+  reviewedAt        DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById      String?           @map("reviewed_by_id") @db.Uuid
+  /// Application date
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reviewedBy User?              @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  photos     ApplicationPhoto[]
+  staff      Staff?
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([mobileNumber])
+  @@index([email])
+  @@map("applications")
+}
+
+/// Exactly one photo per view type per application (enforced by the unique key).
+model ApplicationPhoto {
+  id            String        @id @default(uuid()) @db.Uuid
+  applicationId String        @map("application_id") @db.Uuid
+  viewType      PhotoViewType @map("view_type")
+  /// Path of the file inside UPLOAD_DIR, e.g. applications/<applicationId>/front-<uuid>.jpg
+  storagePath   String        @unique @map("storage_path") @db.VarChar(500)
+  mimeType      String        @map("mime_type") @db.VarChar(50)
+  sizeBytes     Int           @map("size_bytes")
+  originalName  String?       @map("original_name") @db.VarChar(255)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, viewType])
+  @@map("application_photos")
+}
+
+// ── Admin Portal → Staff screen (hired bouncers) ─────────────────────────────
+
+/// Created only when an application is ACCEPTED. One application → at most one staff record.
+model Staff {
+  id              String      @id @default(uuid()) @db.Uuid
+  /// Unique: the same application can never be hired twice
+  applicationId   String      @unique @map("application_id") @db.Uuid
+  fullName        String      @map("full_name") @db.VarChar(120)
+  gender          Gender
+  mobileNumber    String      @unique @map("mobile_number") @db.VarChar(10)
+  email           String      @unique @db.VarChar(254)
+  category        String      @db.VarChar(80)
+  experience      String      @db.VarChar(40)
+  experienceYears Int         @default(0) @map("experience_years") @db.SmallInt
+  heightCm        Int         @map("height_cm") @db.SmallInt
+  weightKg        Int?        @map("weight_kg") @db.SmallInt
+  address         String      @db.Text
+  /// Price shown on the Staff screen (₹); null = "Not set"
+  dailyRate       Int?        @map("daily_rate")
+  status          StaffStatus @default(ACTIVE)
+  /// Joining date
+  joinedAt        DateTime    @default(now()) @map("joined_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([category])
+  @@map("staff")
 }

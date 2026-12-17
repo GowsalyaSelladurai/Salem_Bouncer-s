@@ -26,7 +26,7 @@ export const BOOKINGS:Booking[]=[
 {id:"SB-1030",customer:"Hari & Co",service:"Stage Decoration",date:"20 Dec 2026",status:"Completed"},
 {id:"SB-1028",customer:"Latha N.",service:"Welcome Girls",date:"18 Dec 2026",status:"Cancelled"}];
 export const CUSTOMERS:Customer[]=[{name:"Rahul M.",phone:"98xxx 10001",enquiries:2,bookings:1},{name:"Anitha C.",phone:"98xxx 10002",enquiries:1,bookings:1},{name:"Studio 9 Events",phone:"98xxx 10003",enquiries:5,bookings:4}];
-export const CONTACT={address:"Ammapet Colony, Mariyappanagar, Salem, Tamil Nadu – 636014",email:"rksalembouncers@gmail.com",phone:"+91 00000 00000"};
+export const CONTACT={address:"Ammapet Colony, Mariyappanagar, Salem, Tamil Nadu – 636014",email:"rksalembouncers@gmail.com",phone:""};
 
 export const APPLICATION_CATEGORIES:Record<"Male"|"Female",{name:string;icon:string;text:string}[]>={
 Male:[{name:"Celebrity & VIP Bouncer",icon:"⭐",text:"Close protection and crowd handling for high-profile guests."},{name:"PSO",icon:"🎖️",text:"Personal security officer for individuals and families."},{name:"Wedding Event Security",icon:"💍",text:"Guest safety and discipline at wedding events."},{name:"Crowd Control Bouncer",icon:"🛡️",text:"Entry management and crowd control at large events."}],

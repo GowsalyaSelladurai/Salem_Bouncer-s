@@ -300,12 +300,6 @@ export default function BookingPage() {
       quantity: pkg.quantity,
     }));
 
-    if (draft.bookingModel === "PACKAGE" && selectedPackages.length === 0) {
-      setFieldErrors({ selectedPackages: "Select at least one package." });
-      setSubmitError("Please select at least one package.");
-      return;
-    }
-
     const payload: BookingRequestBody = {
       fullName: draft.fullName.trim(),
       countryIso: draft.countryIso,
@@ -366,7 +360,7 @@ export default function BookingPage() {
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <main className="relative isolate min-h-dvh w-full overflow-x-hidden bg-[#171717]">
+    <div className="relative isolate min-h-dvh w-full overflow-x-hidden bg-[#171717]">
       {/* FULL SCREEN BACKGROUND IMAGE */}
       <div className="pointer-events-none fixed inset-0 -z-20">
         <Image
@@ -873,12 +867,12 @@ export default function BookingPage() {
                 {draft.bookingModel === "PACKAGE" && (
                   <div className="mt-4 rounded-xl border border-[#E5DEC9] bg-white/85 p-3.5">
                     <h4 className="text-xs font-bold uppercase text-[#171717]">
-                      Select packages <span className="text-[#B8860B]">*</span>
+                      Select packages <span className="text-xs font-normal text-stone-500">(Optional)</span>
                     </h4>
                     <div className="mt-2 grid grid-cols-1 gap-2">
                       {eligiblePackages.length === 0 ? (
                         <p className="py-2 text-xs text-stone-500">
-                          No active packages match your selected service(s). You can choose Consultancy or select another service above.
+                          No active packages match your selected service(s). You can still submit your booking without a package, or choose Consultancy.
                         </p>
                       ) : (
                         eligiblePackages.map((pkg) => {
@@ -1041,6 +1035,6 @@ export default function BookingPage() {
           </div>
         )}
       </Modal>
-    </main>
+    </div>
   );
 }

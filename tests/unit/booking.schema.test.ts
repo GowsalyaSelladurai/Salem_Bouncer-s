@@ -101,7 +101,28 @@ describe("parseBookingInput", () => {
     expect(fieldErrorsOf(() => parseBookingInput({ ...baseConsultancy, staffCount: 0 })).staffCount).toBeDefined();
   });
 
-  it("rejects cross-model selections and missing packages under PACKAGE", () => {
+  it("allows Package booking without a package, keeps service selection mandatory, and rejects cross-model selections", () => {
+    const withoutPackage = parseBookingInput({
+      ...baseConsultancy,
+      bookingModel: "PACKAGE",
+      selectedStaffIds: [],
+      selectedPackages: [],
+    });
+    expect(withoutPackage.bookingModel).toBe("PACKAGE");
+    expect(withoutPackage.selectedPackages).toEqual([]);
+
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingInput({
+          ...baseConsultancy,
+          bookingModel: "PACKAGE",
+          selectedStaffIds: [],
+          selectedPackages: [],
+          serviceSlugs: [],
+        }),
+      ).serviceSlugs,
+    ).toBeDefined();
+
     expect(
       fieldErrorsOf(() =>
         parseBookingInput({
@@ -117,10 +138,9 @@ describe("parseBookingInput", () => {
         parseBookingInput({
           ...baseConsultancy,
           bookingModel: "PACKAGE",
-          selectedStaffIds: [],
-          selectedPackages: [],
+          selectedStaffIds: [uuid1],
         }),
-      ).selectedPackages,
+      ).selectedStaffIds,
     ).toBeDefined();
   });
 });
@@ -136,5 +156,35 @@ describe("parseBookingTrackInput", () => {
 
     expect(fieldErrorsOf(() => parseBookingTrackInput({ email: "arun@example.com" })).referenceNumber).toBeDefined();
     expect(fieldErrorsOf(() => parseBookingTrackInput({ referenceNumber: "SB-BKG-001001" })).email).toBeDefined();
+  });
+
+  it("returns field-level errors for malformed referenceNumber, invalid email, and unexpected fields", () => {
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingTrackInput({ referenceNumber: "SB-BKG-1001", email: "arun@example.com" }),
+      ).referenceNumber,
+    ).toContain("SB-BKG-001001");
+
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingTrackInput({ referenceNumber: "SB-ENQ-001001", email: "arun@example.com" }),
+      ).referenceNumber,
+    ).toContain("SB-BKG-001001");
+
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingTrackInput({ referenceNumber: "SB-BKG-001001", email: "not-an-email" }),
+      ).email,
+    ).toBeDefined();
+
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingTrackInput({
+          referenceNumber: "SB-BKG-001001",
+          email: "arun@example.com",
+          extra: "nope",
+        }),
+      )._form,
+    ).toBeDefined();
   });
 });

@@ -14,7 +14,6 @@ export interface EnquiryRequestBody {
 }
 
 export interface EnquiryCreatedData {
-  referenceNumber: string;
   submittedAt: string;
   message: string;
 }

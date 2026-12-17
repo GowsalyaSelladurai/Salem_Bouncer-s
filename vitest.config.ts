@@ -7,6 +7,9 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup.ts"],
     testTimeout: 15_000,
+    // Keep a single forked worker on Windows to prevent parallel child-process OOM/spawn crashes.
+    pool: "forks",
+    maxWorkers: 1,
   },
   resolve: {
     alias: {

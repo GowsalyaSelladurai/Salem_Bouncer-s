@@ -70,7 +70,38 @@ describe("POST /api/v1/enquiries client IP handling", () => {
 
     const response = await POST(request);
     expect(response.status).toBe(201);
+    const json = await response.json();
+    expect(json.success).toBe(true);
+    expect(json.data.message).toBeTruthy();
+    expect(json.data.submittedAt).toBeTruthy();
+    expect(json.data.referenceNumber).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain("SB-ENQ-");
     expect(rateLimit.hashIdentifier).toHaveBeenCalledWith("ip", "203.0.113.10");
     expect(rateLimit.enforceIpRateLimit).toHaveBeenCalledWith("hash:203.0.113.10");
+  });
+
+  it("does not expose an enquiry reference on honeypot responses either", async () => {
+    service.submit.mockResolvedValueOnce({ kind: "honeypot" });
+    const request = new NextRequest("http://localhost/api/v1/enquiries", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "8f14e45f-ceea-467f-a8f7-123456789abc",
+      },
+      body: JSON.stringify({
+        fullName: "Bot User",
+        countryIso: "IN",
+        mobileNumber: "9876543210",
+        consent: true,
+        website: "https://spam.example",
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(201);
+    const json = await response.json();
+    expect(json.success).toBe(true);
+    expect(json.data.referenceNumber).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain("SB-ENQ-");
   });
 });

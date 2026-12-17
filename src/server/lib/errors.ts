@@ -5,6 +5,8 @@
  */
 
 export type ErrorCode =
+  | "BAD_REQUEST"
+  | "CONFLICT"
   | "VALIDATION_ERROR"
   | "INVALID_JSON"
   | "UNSUPPORTED_MEDIA_TYPE"
@@ -58,6 +60,12 @@ export const invalidJson = () =>
 
 export const unsupportedMediaType = () =>
   new AppError("UNSUPPORTED_MEDIA_TYPE", 415, "Content-Type must be application/json.");
+
+export const badRequest = (message: string, fieldErrors?: Record<string, string>) =>
+  new AppError("BAD_REQUEST", 400, message, fieldErrors ? { fieldErrors } : {});
+
+export const conflict = (message: string) =>
+  new AppError("CONFLICT", 409, message);
 
 export const payloadTooLarge = () =>
   new AppError("PAYLOAD_TOO_LARGE", 413, "The request is too large.");

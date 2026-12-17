@@ -10,6 +10,14 @@ const nextConfig = {
   outputFileTracingRoot: rootDir,
   // Keep native / server-only packages out of the bundle.
   serverExternalPackages: ["@prisma/client", "prisma", "nodemailer"],
+  async rewrites() {
+    return [
+      {
+        source: "/favicon.ico",
+        destination: "/videos/images/salem-bouncers-logo.png",
+      },
+    ];
+  },
   async headers() {
     return [
       {

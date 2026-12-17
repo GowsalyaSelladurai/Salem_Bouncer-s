@@ -1,1 +1,1 @@
-export {default} from "@/portals/customer/layouts/CustomerLayout";
+export { default } from "@/portals/customer/layouts/CustomerLayout";

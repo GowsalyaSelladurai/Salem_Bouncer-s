@@ -453,7 +453,7 @@ export const bookingRepository = {
 
         // Compute authoritative initial quotation without assuming missing consultancy prices are zero.
         let initialQuotedAmountInr: number | null = null;
-        if (record.bookingModel === "PACKAGE") {
+        if (record.bookingModel === "PACKAGE" && record.selectedPackages.length > 0) {
           initialQuotedAmountInr = record.selectedPackages.reduce(
             (sum, sel) => sum + packageById.get(sel.packageId)!.priceInr * sel.quantity,
             0,
