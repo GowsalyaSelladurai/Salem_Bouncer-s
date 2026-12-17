@@ -1,0 +1,244 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================
+   SALEM BOUNCERS — CINEMATIC GOLD THEME
+========================================== */
+
+:root {
+  --sbx-gold: #D9AD55;
+  --sbx-gold-light: #F5D995;
+  --sbx-gold-dark: #A87C32;
+
+  --sbx-background: #FFFFFF;
+  --sbx-surface: #F8F7F3;
+  --sbx-card: #FFFFFF;
+
+  --sbx-text: #292C30;
+  --sbx-muted: #777777;
+  --sbx-border: rgba(217, 173, 85, .3);
+
+  --font-cinematic: 'Cinzel', serif;
+  --font-modern: 'Manrope', sans-serif;
+  --font-tech: 'Rajdhani', sans-serif;
+}
+
+/* GLOBAL BASE */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--sbx-background);
+    color: var(--sbx-text);
+    font-family: var(--font-modern);
+    font-weight: 500;
+    antialiased: true;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-cinematic);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .055em;
+    line-height: 1.2;
+   color: #292C30;
+   h1 span,
+h2 span,
+h3 span,
+.sbx-gold-text {
+  color: var(--sbx-gold-dark);
+}
+
+body {
+  background: #FFFFFF;
+  color: #292C30;
+}
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-tech);
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+
+  p,
+  span,
+  label,
+  input,
+  textarea,
+  select {
+    font-family: var(--font-modern);
+  }
+
+  button,
+  .btn,
+  .btn-o {
+    font-family: var(--font-tech);
+    font-weight: 700;
+    letter-spacing: .07em;
+  }
+
+  a {
+    transition: color .3s ease;
+  }
+
+  ::selection {
+    background: var(--sbx-gold);
+    color: #111318;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sbx-gold-light);
+    outline-offset: 3px;
+  }
+}
+
+/* ==========================================
+   SHARED COMPONENTS
+========================================== */
+
+@layer components {
+  .btn {
+    @apply inline-block cursor-pointer rounded-lg px-5 py-2.5 text-center font-bold transition;
+    background: linear-gradient(135deg, #F5D995, #D9AD55);
+    color: #111318;
+    box-shadow: 0 5px 20px rgba(217, 173, 85, .2);
+  }
+
+  .btn:hover {
+    background: linear-gradient(135deg, #FFE7AE, #C99A45);
+    box-shadow: 0 8px 28px rgba(217, 173, 85, .35);
+    transform: translateY(-2px);
+  }
+
+  .btn-o {
+    @apply inline-block rounded-lg border-2 px-5 py-2.5 font-bold transition;
+    border-color: var(--sbx-gold);
+    color: var(--sbx-gold-light);
+  }
+
+  .btn-o:hover {
+    background: var(--sbx-gold);
+    color: #111318;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5 text-sm;
+  }
+
+  .card {
+    @apply rounded-xl p-5 shadow-sm;
+    background: var(--sbx-card);
+    border: 1px solid var(--sbx-border);
+    color: var(--sbx-text);
+  }
+
+  .input {
+    @apply w-full rounded-lg px-3 py-2 outline-none;
+    background: var(--sbx-surface);
+    color: var(--sbx-text);
+    border: 1px solid var(--sbx-border);
+  }
+
+  .input:focus {
+    border-color: var(--sbx-gold);
+    box-shadow: 0 0 0 3px rgba(217, 173, 85, .15);
+  }
+
+  .label {
+    @apply mb-1 mt-3 block text-sm font-semibold;
+    color: var(--sbx-gold-light);
+  }
+
+  .tag {
+    @apply mr-1 mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs;
+    background: rgba(217, 173, 85, .1);
+    border: 1px solid var(--sbx-border);
+    color: var(--sbx-gold-light);
+  }
+
+  .th {
+    @apply border-b px-3 py-2 text-left text-xs uppercase;
+    color: var(--sbx-gold);
+    border-color: var(--sbx-border);
+    font-family: var(--font-tech);
+    letter-spacing: .08em;
+  }
+
+  .td {
+    @apply whitespace-nowrap border-b px-3 py-2 text-sm;
+    color: var(--sbx-text);
+    border-color: rgba(217, 173, 85, .12);
+  }
+}
+
+/* ==========================================
+   CINEMATIC TYPOGRAPHY UTILITIES
+========================================== */
+
+.sbx-font-heading {
+  font-family: var(--font-cinematic) !important;
+}
+
+.sbx-font-body {
+  font-family: var(--font-modern) !important;
+}
+
+.sbx-font-tech {
+  font-family: var(--font-tech) !important;
+}
+
+.sbx-gold-text {
+  color: var(--sbx-gold-light);
+  text-shadow: 0 0 18px rgba(217, 173, 85, .2);
+}
+
+.sbx-gold-border {
+  border: 1px solid var(--sbx-border);
+}
+
+/* Smooth scrollbar */
+
+::-webkit-scrollbar {
+  width: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: #111318;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    #F5D995,
+    #A87C32
+  );
+  border-radius: 20px;
+}
+
+/* Accessibility: respect reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
