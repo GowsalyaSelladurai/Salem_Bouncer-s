@@ -576,16 +576,18 @@ export default function DepthCarousel({
           position: relative;
           width: 100%;
           overflow: hidden;
-          padding: 12px 0 35px;
+          padding: 0 0 12px;
           isolation: isolate;
         }
+
+        /* REDUCED EMPTY SPACE AROUND THE CAROUSEL */
 
         .depth-carousel__stage {
           position: relative;
           width: 100%;
           height: max(
-            620px,
-            calc(var(--dc-height) + 160px)
+            500px,
+            calc(min(var(--dc-height), 500px) + 45px)
           );
           perspective: var(--dc-perspective);
           perspective-origin: 50% 45%;
@@ -726,12 +728,14 @@ export default function DepthCarousel({
           pointer-events: none;
         }
 
+        /* CONTROLS */
+
         .depth-carousel__controls {
           position: absolute;
           z-index: 2000;
           left: 0;
           right: 0;
-          top: 48%;
+          top: 45%;
           display: flex;
           justify-content: space-between;
           padding: 0 10px;
@@ -771,19 +775,22 @@ export default function DepthCarousel({
           cursor: not-allowed;
         }
 
+        /* COMPACT INDICATORS */
+
         .depth-carousel__indicators {
           position: relative;
           z-index: 2000;
           display: flex;
           justify-content: center;
           align-items: center;
-          gap: 11px;
-          margin-top: 5px;
+          gap: 10px;
+          margin-top: -2px;
+          padding-bottom: 3px;
         }
 
         .depth-carousel__indicator {
-          width: 9px;
-          height: 9px;
+          width: 8px;
+          height: 8px;
           padding: 0;
           border: 0;
           border-radius: 20px;
@@ -796,26 +803,29 @@ export default function DepthCarousel({
         }
 
         .depth-carousel__indicator.is-active {
-          width: 34px;
+          width: 30px;
           background: #b8860b;
           box-shadow: 0 0 14px rgba(184, 134, 11, 0.5);
         }
 
+        /* TABLET AND MOBILE */
+
         @media (max-width: 768px) {
           .depth-carousel {
-            padding: 5px 0 25px;
+            padding: 0 0 8px;
           }
 
           .depth-carousel__stage {
-            height: 510px;
+            height: 440px;
           }
 
           .depth-carousel__card {
             width: min(var(--dc-width), calc(100vw - 65px));
-            height: min(400px, calc(100vw * 1.22));
+            height: min(360px, calc(100vw * 1.22));
           }
 
           .depth-carousel__controls {
+            top: 44%;
             padding: 0 3px;
           }
 
@@ -841,15 +851,23 @@ export default function DepthCarousel({
             margin-top: 14px;
             font-size: 9px;
           }
+
+          .depth-carousel__indicators {
+            margin-top: 0;
+          }
         }
 
         @media (max-width: 420px) {
           .depth-carousel__stage {
-            height: 470px;
+            height: 400px;
           }
 
           .depth-carousel__card {
-            height: min(360px, calc(100vw * 1.15));
+            height: min(330px, calc(100vw * 1.15));
+          }
+
+          .depth-carousel__content {
+            padding: 20px 16px;
           }
         }
 

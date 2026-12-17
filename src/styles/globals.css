@@ -1267,3 +1267,74 @@
 .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: #ffd76a;
 }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+
+body {
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================
+   SALEM BOUNCERS - SOFT BEIGE SCROLLBAR
+========================================= */
+
+html,
+body {
+  scrollbar-width: thin;
+  scrollbar-color: #c49a50 #e8ddce;
+}
+
+/* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 11px;
+}
+
+::-webkit-scrollbar-track {
+  background: #e8ddce;
+  border-left: 1px solid rgba(160, 120, 55, 0.12);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    #e8c987 0%,
+    #c49a50 50%,
+    #a77b32 100%
+  );
+  border: 2px solid #e8ddce;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    #f2dba7 0%,
+    #d4aa61 50%,
+    #b58a42 100%
+  );
+}
+
+::-webkit-scrollbar-corner {
+  background: #e8ddce;
+}

@@ -17,6 +17,7 @@ type Particle = {
 };
 
 type Target = {
+  element: HTMLElement;
   x: number;
   y: number;
   width: number;
@@ -36,22 +37,12 @@ export default function ProtectiveHandCursor() {
 
     if (media.matches) return;
 
-    const ctx = canvas.getContext("2d", {
-      alpha: true,
-    });
-
+    const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-
-    ctx.scale(dpr, dpr);
 
     const PARTICLE_COUNT = 230;
 
@@ -61,7 +52,6 @@ export default function ProtectiveHandCursor() {
       lastX: width / 2,
       lastY: height / 2,
       active: false,
-      moving: false,
       lastMove: 0,
     };
 
@@ -70,7 +60,9 @@ export default function ProtectiveHandCursor() {
       y: mouse.y,
     };
 
-    let target: Target | null = null;
+    let hoveredTarget: Target | null = null;
+    let selectedTarget: Target | null = null;
+
     let animationFrame = 0;
     let disposed = false;
 
@@ -88,8 +80,8 @@ export default function ProtectiveHandCursor() {
         y: mouse.y + Math.sin(angle) * distance,
         vx: 0,
         vy: 0,
-        size: random(0.8, 2.6),
-        alpha: random(0.35, 0.95),
+        size: random(0.8, 2.7),
+        alpha: random(0.4, 1),
         angle: random(0, Math.PI * 2),
         orbit: random(15, 125),
         speed: random(0.008, 0.035),
@@ -110,20 +102,39 @@ export default function ProtectiveHandCursor() {
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function getInteractiveTarget(
+    resize();
+
+    function findTarget(
       element: EventTarget | null
     ): Target | null {
       if (!(element instanceof HTMLElement)) return null;
 
-      const button = element.closest(
-        "a, button, input, select, textarea, [role='button'], [data-cursor-protect]"
+      const interactive = element.closest(
+        "a, button, [role='button'], [role='option'], [role='radio'], [role='checkbox'], [data-cursor-protect]"
       ) as HTMLElement | null;
 
-      if (!button) return null;
+      if (!interactive) return null;
 
-      const rect = button.getBoundingClientRect();
+      const rect = interactive.getBoundingClientRect();
 
       return {
+        element: interactive,
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+      };
+    }
+
+    function updateTargetPosition(
+      target: Target | null
+    ): Target | null {
+      if (!target || !target.element.isConnected) return null;
+
+      const rect = target.element.getBoundingClientRect();
+
+      return {
+        element: target.element,
         x: rect.left,
         y: rect.top,
         width: rect.width,
@@ -138,39 +149,124 @@ export default function ProtectiveHandCursor() {
       mouse.x = event.clientX;
       mouse.y = event.clientY;
       mouse.active = true;
-      mouse.moving = true;
       mouse.lastMove = performance.now();
 
-      target = getInteractiveTarget(event.target);
+      hoveredTarget = findTarget(event.target);
     }
 
     function pointerLeave() {
       mouse.active = false;
-      target = null;
+      hoveredTarget = null;
+    }
+
+    function handleClick(event: MouseEvent) {
+      const clicked = findTarget(event.target);
+      if (!clicked) return;
+
+      const element = clicked.element;
+
+      const isSelectable =
+        element.matches(
+          "[role='option'], [role='radio'], [role='checkbox'], input, button[data-cursor-select]"
+        ) ||
+        element.getAttribute("aria-pressed") === "true" ||
+        element.getAttribute("aria-selected") === "true" ||
+        element.getAttribute("aria-checked") === "true";
+
+      if (isSelectable) {
+        selectedTarget = clicked;
+      }
+    }
+
+    function handleSelectionChange(event: Event) {
+      const element = event.target;
+
+      if (!(element instanceof HTMLElement)) return;
+
+      const target = findTarget(element);
+      if (!target) return;
+
+      const selected =
+        element.matches(":checked, :selected") ||
+        element.getAttribute("aria-selected") === "true" ||
+        element.getAttribute("aria-checked") === "true" ||
+        element.getAttribute("aria-pressed") === "true" ||
+        element.classList.contains("selected") ||
+        element.classList.contains("active");
+
+      if (selected) {
+        selectedTarget = target;
+      } else if (selectedTarget?.element === target.element) {
+        selectedTarget = null;
+      }
     }
 
     window.addEventListener("pointermove", pointerMove);
     document.addEventListener("pointerleave", pointerLeave);
     window.addEventListener("resize", resize);
+    document.addEventListener("click", handleClick, true);
+    document.addEventListener("change", handleSelectionChange, true);
 
-    function getButtonPoint(
+    // Distribute particles ONLY around the outside perimeter.
+    function getPerimeterPoint(
       index: number,
       total: number,
       rect: Target,
-      time: number
+      time: number,
+      selected: boolean
     ) {
-      const angle =
-        (index / total) * Math.PI * 2 +
-        time * 0.00035;
+      const padding = selected ? 12 : 9;
 
-      const padding = 24 + Math.sin(time * 0.003 + index) * 5;
+      const w = rect.width + padding * 2;
+      const h = rect.height + padding * 2;
 
-      const halfW = rect.width / 2 + padding;
-      const halfH = rect.height / 2 + padding;
+      const perimeter = 2 * (w + h);
 
-      // Elliptical perimeter around the button.
-      const x = rect.x + rect.width / 2 + Math.cos(angle) * halfW;
-      const y = rect.y + rect.height / 2 + Math.sin(angle) * halfH;
+      const distance =
+        ((index / total) * perimeter +
+          time * (selected ? 0.018 : 0.009)) %
+        perimeter;
+
+      let x = 0;
+      let y = 0;
+
+      if (distance < w) {
+        x = rect.x - padding + distance;
+        y = rect.y - padding;
+      } else if (distance < w + h) {
+        x = rect.x + rect.width + padding;
+        y = rect.y - padding + (distance - w);
+      } else if (distance < 2 * w + h) {
+        x =
+          rect.x +
+          rect.width +
+          padding -
+          (distance - w - h);
+
+        y = rect.y + rect.height + padding;
+      } else {
+        x = rect.x - padding;
+
+        y =
+          rect.y +
+          rect.height +
+          padding -
+          (distance - 2 * w - h);
+      }
+
+      // Gentle movement along the OUTSIDE border.
+      const wave = Math.sin(time * 0.003 + index * 0.4);
+      const offset = wave * (selected ? 2 : 1.2);
+
+      if (distance < w) {
+        y -= offset;
+      } else if (distance < w + h) {
+        x += offset;
+      } else if (distance < 2 * w + h) {
+        y += offset;
+      } else {
+        x -= offset;
+      }
 
       return { x, y };
     }
@@ -183,12 +279,7 @@ export default function ProtectiveHandCursor() {
       alpha: number
     ) {
       const gradient = ctx!.createRadialGradient(
-        x,
-        y,
-        0,
-        x,
-        y,
-        radius
+        x, y, 0, x, y, radius
       );
 
       gradient.addColorStop(0, color);
@@ -204,25 +295,27 @@ export default function ProtectiveHandCursor() {
 
     function drawParticle(
       particle: Particle,
-      time: number
+      time: number,
+      selected: boolean
     ) {
       const shimmer =
-        0.65 + Math.sin(time * 0.004 + particle.phase) * 0.3;
+        0.7 + Math.sin(time * 0.004 + particle.phase) * 0.3;
 
       const alpha = particle.alpha * shimmer;
 
-      // Soft outer glow.
       ctx!.save();
-      ctx!.globalAlpha = alpha * 0.5;
-      ctx!.shadowBlur = 15;
-      ctx!.shadowColor = "#ffc15a";
 
+      // Outer particle glow.
+      ctx!.globalAlpha = alpha * 0.5;
+      ctx!.shadowBlur = selected ? 23 : 15;
+      ctx!.shadowColor = selected ? "#ffd36c" : "#ffc15a";
       ctx!.fillStyle = "#ffcf79";
+
       ctx!.beginPath();
       ctx!.arc(
         particle.x,
         particle.y,
-        particle.size * 1.8,
+        particle.size * (selected ? 2.3 : 1.8),
         0,
         Math.PI * 2
       );
@@ -230,9 +323,12 @@ export default function ProtectiveHandCursor() {
 
       // Bright particle center.
       ctx!.globalAlpha = alpha;
-      ctx!.shadowBlur = 5;
-      ctx!.fillStyle =
-        particle.size > 1.8 ? "#fff1ca" : "#ffbd52";
+      ctx!.shadowBlur = selected ? 10 : 5;
+      ctx!.fillStyle = selected
+        ? "#fff5d6"
+        : particle.size > 1.8
+          ? "#fff1ca"
+          : "#ffbd52";
 
       ctx!.beginPath();
       ctx!.arc(
@@ -247,12 +343,12 @@ export default function ProtectiveHandCursor() {
       ctx!.restore();
     }
 
-    function drawEnergyStreaks(time: number) {
+    function drawEnergyStreaks() {
       const dx = mouse.x - mouse.lastX;
       const dy = mouse.y - mouse.lastY;
       const speed = Math.hypot(dx, dy);
 
-      if (speed < 1.5 || !mouse.active || target) return;
+      if (speed < 1.5 || !mouse.active || hoveredTarget) return;
 
       const count = Math.min(7, Math.floor(speed / 5));
 
@@ -261,16 +357,18 @@ export default function ProtectiveHandCursor() {
         const y = smoothMouse.y - dy * (i * 0.09);
 
         const gradient = ctx!.createRadialGradient(
-          x,
-          y,
-          0,
-          x,
-          y,
-          22
+          x, y, 0, x, y, 22
         );
 
-        gradient.addColorStop(0, "rgba(255, 225, 165, 0.5)");
-        gradient.addColorStop(1, "rgba(255, 170, 50, 0)");
+        gradient.addColorStop(
+          0,
+          "rgba(255, 225, 165, 0.5)"
+        );
+
+        gradient.addColorStop(
+          1,
+          "rgba(255, 170, 50, 0)"
+        );
 
         ctx!.fillStyle = gradient;
         ctx!.beginPath();
@@ -280,10 +378,9 @@ export default function ProtectiveHandCursor() {
     }
 
     function drawVortex(time: number) {
-      if (!mouse.active || target) return;
+      if (!mouse.active || hoveredTarget) return;
 
       const idle = performance.now() - mouse.lastMove > 250;
-
       if (!idle) return;
 
       const radius = 23 + Math.sin(time * 0.003) * 5;
@@ -294,6 +391,7 @@ export default function ProtectiveHandCursor() {
 
       for (let i = 0; i < 3; i++) {
         ctx!.beginPath();
+
         ctx!.ellipse(
           0,
           0,
@@ -316,11 +414,13 @@ export default function ProtectiveHandCursor() {
       ctx!.restore();
     }
 
-    function drawButtonAura(time: number) {
-      if (!target) return;
-
-      const padding = 19;
-      const pulse = Math.sin(time * 0.004) * 4;
+    function drawButtonAura(
+      target: Target,
+      time: number,
+      selected: boolean
+    ) {
+      const padding = selected ? 12 : 9;
+      const pulse = Math.sin(time * 0.004) * (selected ? 5 : 3);
 
       const x = target.x - padding;
       const y = target.y - padding;
@@ -329,18 +429,39 @@ export default function ProtectiveHandCursor() {
 
       ctx!.save();
 
-      ctx!.lineWidth = 1.3;
-      ctx!.shadowBlur = 18;
-      ctx!.shadowColor = "#ffbd58";
+      // Golden glow OUTSIDE the button.
+      ctx!.shadowBlur = selected ? 32 : 22;
+      ctx!.shadowColor = selected ? "#ffce69" : "#ffbd58";
 
-      ctx!.strokeStyle = "rgba(255, 204, 117, 0.55)";
+      ctx!.lineWidth = selected ? 2 : 1.3;
+      ctx!.strokeStyle = selected
+        ? "rgba(255, 221, 151, 0.95)"
+        : "rgba(255, 204, 117, 0.65)";
+
       ctx!.beginPath();
       ctx!.roundRect(
         x - pulse / 2,
         y - pulse / 2,
         w + pulse,
         h + pulse,
-        18
+        17
+      );
+      ctx!.stroke();
+
+      // Inner outline stays on the border only.
+      ctx!.shadowBlur = 14;
+      ctx!.lineWidth = 1;
+      ctx!.strokeStyle = selected
+        ? "rgba(255, 241, 201, 0.7)"
+        : "rgba(255, 220, 165, 0.3)";
+
+      ctx!.beginPath();
+      ctx!.roundRect(
+        target.x,
+        target.y,
+        target.width,
+        target.height,
+        10
       );
       ctx!.stroke();
 
@@ -356,33 +477,40 @@ export default function ProtectiveHandCursor() {
 
       const idle = performance.now() - mouse.lastMove > 250;
 
-      mouse.moving = !idle;
-
       smoothMouse.x += (mouse.x - smoothMouse.x) * 0.2;
       smoothMouse.y += (mouse.y - smoothMouse.y) * 0.2;
 
-      drawEnergyStreaks(time);
+      hoveredTarget = updateTargetPosition(hoveredTarget);
+      selectedTarget = updateTargetPosition(selectedTarget);
+
+      const currentTarget = hoveredTarget || selectedTarget;
+      const isSelected = !hoveredTarget && !!selectedTarget;
+
+      drawEnergyStreaks();
       drawVortex(time);
-      drawButtonAura(time);
+
+      if (currentTarget) {
+        drawButtonAura(currentTarget, time, isSelected);
+      }
 
       const speed = Math.hypot(
         mouse.x - mouse.lastX,
         mouse.y - mouse.lastY
       );
 
-      // Smooth flowing swarm.
       particles.forEach((particle, index) => {
         particle.angle += particle.speed;
 
         let destinationX = smoothMouse.x;
         let destinationY = smoothMouse.y;
 
-        if (target) {
-          const point = getButtonPoint(
+        if (currentTarget) {
+          const point = getPerimeterPoint(
             index,
             PARTICLE_COUNT,
-            target,
-            time
+            currentTarget,
+            time,
+            isSelected
           );
 
           destinationX = point.x;
@@ -410,50 +538,57 @@ export default function ProtectiveHandCursor() {
 
         const distance = Math.max(Math.hypot(dx, dy), 0.001);
 
-        // Liquid attraction.
-        const attraction = target ? 0.075 : 0.045;
+        const attraction = currentTarget
+          ? isSelected
+            ? 0.105
+            : 0.085
+          : 0.045;
 
         particle.vx += dx * attraction;
         particle.vy += dy * attraction;
 
-        // Rotational force creates flowing eddies.
-        const curlStrength = target ? 0.012 : 0.028;
+        const curlStrength = currentTarget ? 0.009 : 0.028;
 
-        particle.vx += (-dy / distance) * curlStrength * distance * 0.15;
-        particle.vy += (dx / distance) * curlStrength * distance * 0.15;
+        particle.vx +=
+          (-dy / distance) * curlStrength * distance * 0.15;
 
-        // Organic turbulence.
+        particle.vy +=
+          (dx / distance) * curlStrength * distance * 0.15;
+
         particle.vx +=
           Math.sin(time * 0.0015 + particle.phase) * 0.035;
 
         particle.vy +=
           Math.cos(time * 0.0012 + particle.phase) * 0.035;
 
-        // Drag.
-        particle.vx *= 0.88;
-        particle.vy *= 0.88;
+        particle.vx *= currentTarget ? 0.85 : 0.88;
+        particle.vy *= currentTarget ? 0.85 : 0.88;
 
-        // Velocity limit.
-        const maxSpeed = target ? 13 : 15;
-        const velocity = Math.hypot(particle.vx, particle.vy);
+        const maxSpeed = 15;
+        const velocity = Math.hypot(
+          particle.vx,
+          particle.vy
+        );
 
         if (velocity > maxSpeed) {
-          particle.vx = (particle.vx / velocity) * maxSpeed;
-          particle.vy = (particle.vy / velocity) * maxSpeed;
+          particle.vx =
+            (particle.vx / velocity) * maxSpeed;
+
+          particle.vy =
+            (particle.vy / velocity) * maxSpeed;
         }
 
         particle.x += particle.vx;
         particle.y += particle.vy;
 
-        drawParticle(particle, time);
+        drawParticle(particle, time, isSelected);
       });
 
-      // Bright central energy point.
       if (mouse.active) {
         drawGlow(
           smoothMouse.x,
           smoothMouse.y,
-          target ? 36 : 26,
+          26,
           "rgba(255, 190, 80, 0.32)",
           0.7
         );
@@ -469,6 +604,12 @@ export default function ProtectiveHandCursor() {
       window.removeEventListener("pointermove", pointerMove);
       document.removeEventListener("pointerleave", pointerLeave);
       window.removeEventListener("resize", resize);
+      document.removeEventListener("click", handleClick, true);
+      document.removeEventListener(
+        "change",
+        handleSelectionChange,
+        true
+      );
     };
   }, []);
 
@@ -491,18 +632,7 @@ export default function ProtectiveHandCursor() {
           background: transparent;
         }
 
-        @media (pointer: fine) {
-          html,
-          body,
-          a,
-          button,
-          input,
-          textarea,
-          select,
-          [role="button"] {
-            cursor: none !important;
-          }
-        }
+        /* Original mouse pointer remains visible. */
 
         @media (pointer: coarse), (prefers-reduced-motion: reduce) {
           .swarm-cursor-canvas {
