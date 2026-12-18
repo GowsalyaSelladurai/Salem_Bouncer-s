@@ -40,6 +40,7 @@ export default function BouncerScrollScene({
     let readyNotified = false;
     let completed = false;
     let autoScrollCancelled = false;
+    let cancelled = false;
 
     let maxProgress = 0;
     let startTime = 0;
@@ -55,7 +56,6 @@ export default function BouncerScrollScene({
     const AUTO_SCROLL_DURATION = 5500;
     const SEEK_THRESHOLD = 0.06;
 
-    // Prevent repeated ready callbacks.
     const notifyReady = () => {
       if (readyNotified) return;
 
@@ -63,7 +63,6 @@ export default function BouncerScrollScene({
       onReadyRef.current?.();
     };
 
-    // Cleanly stop scheduled animation frames.
     const stopAutomaticScroll = () => {
       autoScrollCancelled = true;
 
@@ -78,6 +77,11 @@ export default function BouncerScrollScene({
       }
     };
 
+    /*
+     * Complete the cinematic scene.
+     * HomePage exclusively handles the transition lock
+     * and resets the page to the Hero Banner.
+     */
     const finishScene = () => {
       if (completed) return;
 
@@ -102,17 +106,11 @@ export default function BouncerScrollScene({
 
           if (cancelled) return;
 
-          window.scrollTo({
-            top: 0,
-            behavior: "auto",
-          });
-
           onCompleteRef.current?.();
         });
       });
     };
 
-    // Update video only when the scroll position changes.
     const updateVideo = () => {
       updateFrame = null;
 
@@ -132,15 +130,12 @@ export default function BouncerScrollScene({
         Math.min(1, -rect.top / distance)
       );
 
-      // Keep the original forward-only cinematic progression.
       maxProgress = Math.max(maxProgress, progress);
 
       const targetTime = maxProgress * video.duration;
 
-      // Avoid issuing another seek while the browser is decoding.
       if (video.seeking) return;
 
-      // Avoid tiny, unnecessary video seeks.
       if (
         Math.abs(targetTime - lastSeekTarget) > SEEK_THRESHOLD &&
         Math.abs(video.currentTime - targetTime) > SEEK_THRESHOLD
@@ -154,14 +149,12 @@ export default function BouncerScrollScene({
       }
     };
 
-    // Keep only one pending update frame.
     const requestUpdate = () => {
       if (completed || updateFrame !== null) return;
 
       updateFrame = requestAnimationFrame(updateVideo);
     };
 
-    // When a seek finishes, catch up with the latest scroll position.
     const handleSeeked = () => {
       if (!completed) {
         requestUpdate();
@@ -180,7 +173,6 @@ export default function BouncerScrollScene({
         1
       );
 
-      // Smooth cubic easing.
       const eased =
         progress < 0.5
           ? 4 * progress * progress * progress
@@ -194,9 +186,7 @@ export default function BouncerScrollScene({
       requestUpdate();
 
       if (progress < 1) {
-        autoFrame = requestAnimationFrame(
-          animateAutomaticScroll
-        );
+        autoFrame = requestAnimationFrame(animateAutomaticScroll);
       } else {
         window.scrollTo(0, endScroll);
 
@@ -248,7 +238,6 @@ export default function BouncerScrollScene({
       });
     };
 
-    // The browser has decoded the first video frame.
     const handleVideoReady = () => {
       if (isReady || completed) return;
 
@@ -269,7 +258,6 @@ export default function BouncerScrollScene({
       beginAutomaticScroll();
     };
 
-    // Prevent an unavailable video from blocking the homepage.
     const handleVideoError = () => {
       if (completed) return;
 
@@ -277,7 +265,6 @@ export default function BouncerScrollScene({
       finishScene();
     };
 
-    // Real user input stops the automatic scroll.
     const handleUserInput = () => {
       if (autoFrame !== null || startFrame !== null) {
         stopAutomaticScroll();
@@ -291,8 +278,6 @@ export default function BouncerScrollScene({
     const handleResize = () => {
       requestUpdate();
     };
-
-    let cancelled = false;
 
     video.addEventListener("loadeddata", handleVideoReady);
     video.addEventListener("error", handleVideoError);
@@ -314,8 +299,6 @@ export default function BouncerScrollScene({
 
     window.addEventListener("keydown", handleUserInput);
 
-    // Do not call video.load() here; the browser already
-    // starts loading from the video element's src attribute.
     if (video.readyState >= 2) {
       handleVideoReady();
     }
@@ -367,16 +350,12 @@ export default function BouncerScrollScene({
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
 
-        {/* Cinematic dark overlay */}
         <div className="pointer-events-none absolute inset-0 bg-black/20" />
 
-        {/* Top gradient */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 to-transparent" />
 
-        {/* Bottom gradient */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/90 to-transparent" />
 
-        {/* Scroll indicator */}
         <div className="pointer-events-none absolute bottom-9 left-0 right-0 z-10 flex flex-col items-center text-center">
           <div className="mb-3 h-9 w-6 rounded-full border border-[#E6B325]/80 p-1">
             <div className="mx-auto h-2 w-1 animate-bounce rounded-full bg-[#E6B325]" />
@@ -391,7 +370,6 @@ export default function BouncerScrollScene({
           </p>
         </div>
 
-        {/* Gold cinematic border */}
         <div className="pointer-events-none absolute inset-3 border border-[#E6B325]/20 sm:inset-6" />
       </div>
     </section>

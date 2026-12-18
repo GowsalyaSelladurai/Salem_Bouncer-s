@@ -2,7 +2,7 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
+@import "lenis/dist/lenis.css";
 /* =========================================
    BASE THEME
 ========================================= */
@@ -1337,4 +1337,328 @@ body {
 
 ::-webkit-scrollbar-corner {
   background: #e8ddce;
+}
+
+/* =========================================
+   SALEM BOUNCERS - CINEMATIC DIVIDERS
+========================================= */
+
+.event-divider {
+  --divider-gold: #c99b45;
+  --divider-light: #f1d69a;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  height: 76px;
+  padding: 0 4%;
+
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.event-divider-center {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 112px;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.event-divider-line {
+  position: relative;
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--divider-gold),
+    var(--divider-light)
+  );
+  opacity: 0.8;
+}
+
+.event-divider-right {
+  transform: rotate(180deg);
+}
+
+.event-divider-line::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+  background: inherit;
+  filter: blur(4px);
+  opacity: 0.5;
+}
+
+/* 1. SHIELD ENERGY */
+
+.event-divider-shield .event-divider-line {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #a77b31,
+    #f3d58e
+  );
+}
+
+.shield-symbol {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+
+  border: 1px solid var(--divider-gold);
+  transform: rotate(45deg);
+  box-shadow: 0 0 15px #c99b4540;
+  animation: shieldPulse 3s ease-in-out infinite;
+}
+
+.shield-symbol span {
+  color: var(--divider-light);
+  font-size: 20px;
+  transform: rotate(-45deg);
+}
+
+@keyframes shieldPulse {
+  0%, 100% {
+    box-shadow: 0 0 6px #c99b4530;
+  }
+  50% {
+    box-shadow: 0 0 23px #c99b4590;
+  }
+}
+
+/* 2. CONCERT SOUNDWAVE */
+
+.soundwave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 44px;
+}
+
+.soundwave span {
+  width: 2px;
+  max-height: 38px;
+  background: linear-gradient(
+    180deg,
+    #f2d28b,
+    #a77b31
+  );
+  border-radius: 5px;
+  animation: soundPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes soundPulse {
+  from {
+    transform: scaleY(0.45);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+    box-shadow: 0 0 9px #d6ae5a;
+  }
+}
+
+.event-divider-soundwave .event-divider-line {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #c99b45,
+    transparent
+  );
+}
+
+/* 3. STAGE SPOTLIGHT */
+
+.spotlight-symbol {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.spotlight-symbol span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe6a8;
+  box-shadow: 0 0 12px 4px #d8a94e80;
+  animation: spotlightGlow 2s ease-in-out infinite alternate;
+}
+
+.spotlight-symbol span:nth-child(2) {
+  width: 9px;
+  height: 9px;
+  animation-delay: 0.5s;
+}
+
+.spotlight-symbol span:nth-child(3) {
+  animation-delay: 1s;
+}
+
+@keyframes spotlightGlow {
+  from {
+    opacity: 0.35;
+    box-shadow: 0 0 5px #d8a94e40;
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 18px 7px #d8a94e90;
+  }
+}
+
+/* 4. VIP CHEVRON */
+
+.chevrons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--divider-light);
+}
+
+.chevrons span {
+  font-size: 28px;
+  line-height: 1;
+  animation: chevronMove 1.8s ease-in-out infinite;
+}
+
+.chevrons span:nth-child(2) {
+  font-size: 13px;
+  animation-delay: 0.3s;
+}
+
+.chevrons span:last-child {
+  animation-delay: 0.6s;
+}
+
+@keyframes chevronMove {
+  0%, 100% {
+    opacity: 0.4;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+}
+
+/* 5. SECURITY SCANNER */
+
+.scanner-symbol {
+  width: 70px;
+  height: 34px;
+  position: relative;
+  border-left: 1px solid #c99b4570;
+  border-right: 1px solid #c99b4570;
+  overflow: hidden;
+}
+
+.scanner-symbol span {
+  position: absolute;
+  width: 2px;
+  height: 100%;
+  background: #ffe6a8;
+  box-shadow: 0 0 12px 4px #d6ae5a;
+  animation: scanMove 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes scanMove {
+  from {
+    left: 5%;
+  }
+  to {
+    left: 95%;
+  }
+}
+
+/* 6. FIRE EMBERS */
+
+.ember-symbol {
+  position: relative;
+  width: 100%;
+  height: 48px;
+}
+
+.ember-symbol span {
+  position: absolute;
+  bottom: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffb34e;
+  box-shadow: 0 0 9px 2px #e28b35;
+  animation: emberRise 2.5s ease-out infinite;
+}
+
+@keyframes emberRise {
+  0% {
+    transform: translateY(8px) scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-24px) scale(0);
+    opacity: 0;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 640px) {
+  .event-divider {
+    height: 54px;
+    padding: 0 3%;
+  }
+
+  .event-divider-center {
+    width: 78px;
+  }
+
+  .shield-symbol {
+    width: 29px;
+    height: 29px;
+  }
+
+  .soundwave {
+    gap: 2px;
+    transform: scale(0.8);
+  }
+
+  .spotlight-symbol {
+    gap: 9px;
+  }
+
+  .chevrons {
+    gap: 5px;
+  }
+
+  .scanner-symbol {
+    width: 52px;
+    height: 27px;
+  }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  .event-divider *,
+  .event-divider *::before,
+  .event-divider *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

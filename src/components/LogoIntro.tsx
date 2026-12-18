@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -76,7 +77,7 @@ export default function LogoIntro({
     }
   }, []);
 
-  // Finish intro safely.
+  // Finish intro while keeping the screen black.
   const finishIntro = useCallback(() => {
     if (finishedRef.current) return;
 
@@ -89,15 +90,19 @@ export default function LogoIntro({
       watchdogTimerRef.current = null;
     }
 
+    // Fade out only the video.
+    // The black background remains fully visible.
     setExiting(true);
 
     videoRef.current?.pause();
 
     finishTimerRef.current = setTimeout(() => {
+      // Notify the parent only after the black transition
+      // is complete. The parent can now mount the next scene.
       setShowIntro(false);
       callbackRef.current?.();
       finishTimerRef.current = null;
-    }, 1000);
+    }, 800);
   }, [clearStallTimer]);
 
   // Detect prolonged video buffering.
@@ -194,16 +199,14 @@ export default function LogoIntro({
 
   return (
     <div
-      className={`fixed inset-0 z-[100000] h-[100dvh] w-full overflow-hidden bg-black transition-opacity duration-1000 ${
-        exiting
-          ? "pointer-events-none opacity-0"
-          : "opacity-100"
-      }`}
+      className="fixed inset-0 z-[100000] h-[100dvh] w-full overflow-hidden bg-black"
     >
-      {/* Optimized cinematic intro video */}
+      {/* Video fades out, but the black background never disappears. */}
       <video
         ref={videoRef}
-        className="absolute inset-0 h-full w-full object-cover"
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-800 ${
+          exiting ? "opacity-0" : "opacity-100"
+        }`}
         src={INTRO_VIDEO}
         autoPlay
         muted

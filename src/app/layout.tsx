@@ -1,11 +1,13 @@
-
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 
 // @ts-expect-error CSS imports are handled by Next.js.
 import "@/styles/globals.css";
+
+
 import { ApplicationsProvider } from "@/context/ApplicationsContext";
+import SmoothScroll from "@/components/SmoothScroll";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -26,7 +28,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className={inter.className}>
-        <ApplicationsProvider>{children}</ApplicationsProvider>
+        <SmoothScroll />
+        <ApplicationsProvider>
+          {children}
+        </ApplicationsProvider>
       </body>
     </html>
   );

@@ -2,7 +2,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { STAFF } from "@/data/mock";
 import StaffCard from "@/portals/customer/components/StaffCard";
@@ -15,8 +20,11 @@ import BouncerScrollScene from "@/components/BouncerScrollScene";
 import TestimonialsExperience from "@/components/TestimonialsExperience";
 import InstagramShowcase from "@/components/InstagramShowcase";
 import BouncerProtectionDivider from "@/components/BouncerProtectionDivider";
+import EventSectionDivider from "@/components/EventSectionDivider";
 import FadeContent from "@/components/FadeContent";
 import DepthCarousel from "@/components/DepthCarousel";
+
+let homeIntroPlayedInThisDocument = false;
 
 type ApplicationForm = {
   name: string;
@@ -153,25 +161,20 @@ function ScrambledText({
   className?: string;
 }) {
   const [displayChars, setDisplayChars] = useState(text.split(""));
-
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
-
   const timers = useRef<
     (ReturnType<typeof setTimeout> | null)[]
   >([]);
-
   const autoInterval = useRef<ReturnType<typeof setInterval> | null>(
     null
   );
-
   const hasPlayed = useRef(false);
 
   const characters = "!<>-_\\/[]{}—=+*^?#";
 
   useEffect(() => {
     const element = containerRef.current;
-
     if (!element) return;
 
     const observer = new IntersectionObserver(
@@ -183,7 +186,6 @@ function ScrambledText({
 
           const scrambled = text.split("").map((char) => {
             if (char === " ") return " ";
-
             return characters[
               Math.floor(Math.random() * characters.length)
             ];
@@ -245,7 +247,6 @@ function ScrambledText({
       if (!letter || text[index] === " ") return;
 
       const rect = letter.getBoundingClientRect();
-
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
 
@@ -350,13 +351,10 @@ function ScatterText({
   className?: string;
 }) {
   const [scattered, setScattered] = useState(false);
-
   const containerRef = useRef<HTMLSpanElement | null>(null);
-
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
-
   const hasPlayed = useRef(false);
 
   const scatter = () => {
@@ -374,7 +372,6 @@ function ScatterText({
 
   useEffect(() => {
     const element = containerRef.current;
-
     if (!element) return;
 
     const observer = new IntersectionObserver(
@@ -384,13 +381,11 @@ function ScatterText({
 
           hasPlayed.current = true;
 
-          const startTimer = setTimeout(() => {
+          setTimeout(() => {
             scatter();
           }, 250);
 
           observer.disconnect();
-
-          return () => clearTimeout(startTimer);
         });
       },
       {
@@ -430,10 +425,8 @@ function ScatterText({
       {text.split("").map((letter, index) => {
         const angle = (index * 47 + 25) * (Math.PI / 180);
         const distance = 28 + (index % 4) * 13;
-
         const x = Math.cos(angle) * distance;
         const y = Math.sin(angle) * distance - 15;
-
         const rotate =
           (index % 2 === 0 ? 1 : -1) * (35 + index * 7);
 
@@ -462,14 +455,7 @@ function ScatterText({
 }
 
 /* ==========================================
-   OPTIMIZED CIRCULAR BOOKING CAROUSEL
-
-   - Direct DOM rotation updates
-   - No React render on every animation frame
-   - Only active video plays
-   - Videos pause when carousel is offscreen
-   - Automatic rotation pauses on hover/drag
-   - Smooth drag, momentum and snap effects
+   CIRCULAR BOOKING CAROUSEL
 ========================================== */
 
 function CircularBookingCarousel() {
@@ -495,7 +481,6 @@ function CircularBookingCarousel() {
   const cardCount = bookingSteps.length;
   const stepAngle = 360 / cardCount;
 
-  // Update carousel rotation without React re-rendering.
   const updateRotation = (value: number) => {
     rotationRef.current = value;
 
@@ -513,7 +498,6 @@ function CircularBookingCarousel() {
     }
   };
 
-  // Stop active animation.
   const stopAnimation = () => {
     if (animationFrame.current !== null) {
       cancelAnimationFrame(animationFrame.current);
@@ -521,10 +505,8 @@ function CircularBookingCarousel() {
     }
   };
 
-  // Observe carousel visibility.
   useEffect(() => {
     const element = viewportRef.current;
-
     if (!element) return;
 
     const observer = new IntersectionObserver(
@@ -537,11 +519,9 @@ function CircularBookingCarousel() {
     );
 
     observer.observe(element);
-
     return () => observer.disconnect();
   }, []);
 
-  // Play only the active video.
   useEffect(() => {
     videoRefs.current.forEach((video, index) => {
       if (!video) return;
@@ -550,9 +530,7 @@ function CircularBookingCarousel() {
         const playPromise = video.play();
 
         if (playPromise) {
-          playPromise.catch(() => {
-            // Safely handle browser autoplay restrictions.
-          });
+          playPromise.catch(() => {});
         }
       } else {
         video.pause();
@@ -560,7 +538,6 @@ function CircularBookingCarousel() {
     });
   }, [activeIndex, isVisible]);
 
-  // Automatic rotation.
   useEffect(() => {
     if (
       !isVisible ||
@@ -573,7 +550,6 @@ function CircularBookingCarousel() {
 
     let frame = 0;
     let previousTime = 0;
-
     const speed = 15;
 
     const autoRotate = (time: number) => {
@@ -586,16 +562,13 @@ function CircularBookingCarousel() {
       }
 
       previousTime = time;
-
       frame = requestAnimationFrame(autoRotate);
     };
 
     frame = requestAnimationFrame(autoRotate);
-
     return () => cancelAnimationFrame(frame);
   }, [isVisible, isHovered, isDragging, isSnapping]);
 
-  // Smooth snap animation.
   const snapToNearest = (current: number) => {
     stopAnimation();
     setIsSnapping(true);
@@ -613,7 +586,6 @@ function CircularBookingCarousel() {
       );
 
       const eased = 1 - Math.pow(1 - progress, 4);
-
       updateRotation(start + difference * eased);
 
       if (progress < 1) {
@@ -630,12 +602,10 @@ function CircularBookingCarousel() {
       requestAnimationFrame(animateSnap);
   };
 
-  // Pointer down.
   const handlePointerDown = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
     stopAnimation();
-
     dragging.current = true;
     setIsDragging(true);
 
@@ -646,7 +616,6 @@ function CircularBookingCarousel() {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  // Pointer movement.
   const handlePointerMove = (
     event: React.PointerEvent<HTMLDivElement>
   ) => {
@@ -655,18 +624,15 @@ function CircularBookingCarousel() {
     const now = performance.now();
     const delta = event.clientX - lastX.current;
     const elapsed = Math.max(now - lastTime.current, 1);
-
     const movement = delta * 0.42;
 
     velocity.current = movement / elapsed;
-
     updateRotation(rotationRef.current + movement);
 
     lastX.current = event.clientX;
     lastTime.current = now;
   };
 
-  // Release pointer and apply momentum.
   const handlePointerUp = () => {
     if (!dragging.current) return;
 
@@ -681,7 +647,6 @@ function CircularBookingCarousel() {
     const coast = () => {
       if (Math.abs(speed) > 0.12) {
         updateRotation(rotationRef.current + speed);
-
         speed *= 0.94;
 
         animationFrame.current =
@@ -696,50 +661,35 @@ function CircularBookingCarousel() {
       requestAnimationFrame(coast);
   };
 
-  // Focus a selected card.
   const focusCard = (index: number) => {
     stopAnimation();
 
     const target = -index * stepAngle;
     const current = rotationRef.current;
-
-    const turns = Math.round(
-      (current - target) / 360
-    );
+    const turns = Math.round((current - target) / 360);
 
     snapToNearest(target + turns * 360);
   };
 
-  // Previous and next buttons.
   const moveBy = (direction: number) => {
     stopAnimation();
-
     snapToNearest(
       rotationRef.current - direction * stepAngle
     );
   };
 
-  // Cleanup.
   useEffect(() => {
     return () => {
       stopAnimation();
-
-      videoRefs.current.forEach((video) => {
-        video?.pause();
-      });
+      videoRefs.current.forEach((video) => video?.pause());
     };
   }, []);
 
   return (
     <div className="relative mx-auto w-full max-w-7xl">
-
-      {/* GOLD AMBIENT GLOW */}
-
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E6B325]/15 blur-[110px]" />
 
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#B8860B]/10" />
-
-      {/* CAROUSEL VIEWPORT */}
 
       <div
         ref={viewportRef}
@@ -756,14 +706,9 @@ function CircularBookingCarousel() {
           cursor: isDragging ? "grabbing" : "grab",
         }}
       >
-
-        {/* EDGE FADE */}
-
         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[#E8DDCE] to-transparent sm:w-24 lg:w-32" />
 
         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[#E8DDCE] to-transparent sm:w-24 lg:w-32" />
-
-        {/* ROTATING 3D CARDS */}
 
         <div
           ref={ringRef}
@@ -790,14 +735,10 @@ function CircularBookingCarousel() {
                     event.currentTarget.getBoundingClientRect();
 
                   const x =
-                    (event.clientX - rect.left) /
-                      rect.width -
-                    0.5;
+                    (event.clientX - rect.left) / rect.width - 0.5;
 
                   const y =
-                    (event.clientY - rect.top) /
-                      rect.height -
-                    0.5;
+                    (event.clientY - rect.top) / rect.height - 0.5;
 
                   event.currentTarget.style.setProperty(
                     "--bend-x",
@@ -835,11 +776,7 @@ function CircularBookingCarousel() {
                   transformStyle: "preserve-3d",
                 }}
               >
-
-                {/* VIDEO */}
-
                 <div className="relative aspect-[4/5] overflow-hidden bg-black">
-
                   <video
                     ref={(element) => {
                       videoRefs.current[index] = element;
@@ -853,15 +790,9 @@ function CircularBookingCarousel() {
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
 
-                  {/* CINEMATIC OVERLAY */}
-
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/15 to-black/10" />
 
-                  {/* GOLD LIGHT */}
-
                   <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#E6B325]/15 to-transparent" />
-
-                  {/* STEP NUMBER */}
 
                   <div className="absolute left-5 top-5 flex items-center gap-2 rounded-full border border-[#F5D477]/40 bg-black/65 px-4 py-2 backdrop-blur-md">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#F5D477] shadow-[0_0_10px_#F5D477]" />
@@ -871,10 +802,7 @@ function CircularBookingCarousel() {
                     </span>
                   </div>
 
-                  {/* CONTENT */}
-
                   <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7">
-
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E6B325]/50 bg-black/60 text-2xl shadow-[0_0_20px_rgba(230,179,37,0.12)] backdrop-blur-md">
                       {step.icon}
                     </div>
@@ -894,13 +822,9 @@ function CircularBookingCarousel() {
                         {step.detail}
                       </span>
                     </div>
-
                   </div>
 
-                  {/* BOTTOM GOLD LIGHT */}
-
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-[#F5D477] to-transparent opacity-80" />
-
                 </div>
               </button>
             );
@@ -908,10 +832,7 @@ function CircularBookingCarousel() {
         </div>
       </div>
 
-      {/* CONTROLS */}
-
       <div className="relative z-20 mt-3 flex flex-col items-center justify-center gap-5 sm:flex-row">
-
         <button
           type="button"
           onClick={() => moveBy(-1)}
@@ -945,7 +866,6 @@ function CircularBookingCarousel() {
         >
           →
         </button>
-
       </div>
 
       <p className="mt-5 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-stone-600">
@@ -953,7 +873,6 @@ function CircularBookingCarousel() {
           ? "Move your cursor away to resume automatic rotation"
           : "Automatic rotation · Drag to control · Click to focus"}
       </p>
-
     </div>
   );
 }
@@ -963,17 +882,160 @@ function CircularBookingCarousel() {
 ========================================== */
 
 export default function Home() {
-  const [logoFinished, setLogoFinished] = useState(false);
-  const [scrollSceneReady, setScrollSceneReady] = useState(false);
-  const [scrollSceneFinished, setScrollSceneFinished] = useState(false);
+  const playIntroOnThisMount = useRef(!homeIntroPlayedInThisDocument);
 
-  const handleLogoComplete = () => {
-    setLogoFinished(true);
-  };
+  const [logoFinished, setLogoFinished] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
 
-  const handleScrollSceneReady = () => {
-    setScrollSceneReady(true);
-  };
+  const [scrollSceneReady, setScrollSceneReady] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
+
+  const [scrollSceneFinished, setScrollSceneFinished] = useState(
+    () => homeIntroPlayedInThisDocument
+  );
+
+  useEffect(() => {
+    if (playIntroOnThisMount.current) {
+      homeIntroPlayedInThisDocument = true;
+    }
+  }, []);
+
+  /*
+   * Cinematic-to-Hero handoff:
+   * Keep the document locked while the Hero Banner mounts and
+   * discard leftover wheel/touch/keyboard scroll input. Reset to
+   * the top over several frames, then restore normal page scrolling.
+   */
+  useLayoutEffect(() => {
+    if (!playIntroOnThisMount.current || !scrollSceneFinished) {
+      return;
+    }
+
+    const root = document.documentElement;
+    const body = document.body;
+
+    const previousRootOverflow = root.style.overflow;
+    const previousBodyOverflow = body.style.overflow;
+    const previousScrollBehavior = root.style.scrollBehavior;
+
+    let firstFrame = 0;
+    let secondFrame = 0;
+    let thirdFrame = 0;
+    let unlockTimer: number | null = null;
+
+    const resetToHero = () => {
+      root.scrollTop = 0;
+      body.scrollTop = 0;
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    };
+
+    const preventScrollInput = (event: Event) => {
+      event.preventDefault();
+    };
+
+    const preventScrollKeys = (event: KeyboardEvent) => {
+      const scrollKeys = [
+        " ",
+        "Spacebar",
+        "ArrowDown",
+        "ArrowUp",
+        "PageDown",
+        "PageUp",
+        "Home",
+        "End",
+      ];
+
+      if (scrollKeys.includes(event.key)) {
+        event.preventDefault();
+      }
+    };
+
+    // Stop Lenis as well as native browser scrolling. This prevents
+    // leftover cinematic momentum from carrying the page into Services.
+    window.dispatchEvent(
+      new CustomEvent<boolean>("salem:hero-transition", {
+        detail: true,
+      })
+    );
+
+    root.style.scrollBehavior = "auto";
+    root.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+
+    window.addEventListener("wheel", preventScrollInput, {
+      passive: false,
+    });
+    window.addEventListener("touchmove", preventScrollInput, {
+      passive: false,
+    });
+    window.addEventListener("keydown", preventScrollKeys);
+
+    resetToHero();
+
+    firstFrame = requestAnimationFrame(() => {
+      resetToHero();
+
+      secondFrame = requestAnimationFrame(() => {
+        resetToHero();
+
+        thirdFrame = requestAnimationFrame(() => {
+          resetToHero();
+
+          // Keep the lock briefly after the Hero has mounted so
+          // the final cinematic scroll input cannot reach Services.
+          unlockTimer = window.setTimeout(() => {
+            // Set the final position before allowing Lenis to resume.
+            resetToHero();
+
+            root.style.overflow = previousRootOverflow;
+            body.style.overflow = previousBodyOverflow;
+            root.style.scrollBehavior = previousScrollBehavior;
+
+            window.removeEventListener("wheel", preventScrollInput);
+            window.removeEventListener("touchmove", preventScrollInput);
+            window.removeEventListener("keydown", preventScrollKeys);
+
+            window.dispatchEvent(
+              new CustomEvent<boolean>("salem:hero-transition", {
+                detail: false,
+              })
+            );
+
+            unlockTimer = null;
+          }, 900);
+        });
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+      cancelAnimationFrame(thirdFrame);
+      if (unlockTimer !== null) {
+        window.clearTimeout(unlockTimer);
+      }
+
+      root.style.overflow = previousRootOverflow;
+      body.style.overflow = previousBodyOverflow;
+      root.style.scrollBehavior = previousScrollBehavior;
+
+      window.removeEventListener("wheel", preventScrollInput);
+      window.removeEventListener("touchmove", preventScrollInput);
+      window.removeEventListener("keydown", preventScrollKeys);
+
+      // Never leave Lenis locked if this component unmounts mid-transition.
+      window.dispatchEvent(
+        new CustomEvent<boolean>("salem:hero-transition", {
+          detail: false,
+        })
+      );
+    };
+  }, [scrollSceneFinished]);
+
+  const handleLogoComplete = () => setLogoFinished(true);
+  const handleScrollSceneReady = () => setScrollSceneReady(true);
 
   const handleScrollSceneComplete = () => {
     setScrollSceneFinished(true);
@@ -1043,7 +1105,6 @@ export default function Home() {
     };
 
     window.addEventListener("keydown", handleEscape);
-
     return () => window.removeEventListener("keydown", handleEscape);
   }, [activeHighlight]);
 
@@ -1129,13 +1190,9 @@ export default function Home() {
 
   return (
     <>
-      {/* LOGO INTRO */}
-
       {!logoFinished && (
         <LogoIntro onComplete={handleLogoComplete} />
       )}
-
-      {/* CINEMATIC BOUNCER SCENE */}
 
       {logoFinished && !scrollSceneFinished && (
         <BouncerScrollScene
@@ -1145,8 +1202,6 @@ export default function Home() {
         />
       )}
 
-      {/* BLACK COVER WHILE VIDEO LOADS */}
-
       {logoFinished && !scrollSceneReady && !scrollSceneFinished && (
         <div
           className="fixed inset-0 z-[100001] bg-black"
@@ -1154,22 +1209,27 @@ export default function Home() {
         />
       )}
 
-      {/* HOMEPAGE CONTENT */}
-
       {scrollSceneFinished && (
         <>
-          <HeroBanner />
+          {/* HERO */}
+          <main
+            id="hero-banner"
+            className="w-full scroll-mt-0"
+          >
+            <HeroBanner />
+          </main>
 
+          {/* ORIGINAL DIVIDER: HERO → SERVICES */}
           <BouncerProtectionDivider />
 
           <FadeContent blur gray delay={80}>
             <OurServices />
           </FadeContent>
 
-          <BouncerProtectionDivider />
+          {/* NEW DIVIDER: SERVICES → BOOKING */}
+          <EventSectionDivider variant="shield" />
 
           {/* HOW BOOKING WORKS */}
-
           <FadeContent blur delay={60}>
             <section className="relative overflow-hidden bg-[#E8DDCE] px-4 py-16 text-black sm:px-6 lg:py-20">
               <div className="pointer-events-none absolute -left-40 top-20 h-96 w-96 rounded-full bg-[#E6B325]/10 blur-[130px]" />
@@ -1222,10 +1282,10 @@ export default function Home() {
             </section>
           </FadeContent>
 
-          <BouncerProtectionDivider />
+          {/* NEW DIVIDER: BOOKING → FEATURED TEAM */}
+          <EventSectionDivider variant="soundwave" />
 
           {/* FEATURED TEAM */}
-
           <FadeContent blur gray delay={80}>
             <Sec title="Featured Team" cls="bg-[#E8DDCE] text-black">
               <div className="mb-8 flex flex-col justify-between gap-5 rounded-2xl border border-[#E6B325]/20 bg-gradient-to-r from-[#171717] to-[#211b0d] p-6 sm:flex-row sm:items-center">
@@ -1267,15 +1327,13 @@ export default function Home() {
             </Sec>
           </FadeContent>
 
-          <BouncerProtectionDivider />
+          {/* NEW DIVIDER: FEATURED TEAM → VIP */}
+          <EventSectionDivider variant="spotlight" />
 
           {/* VIP & CELEBRITY HIGHLIGHTS */}
-
           <section className="bg-[#E8DDCE] py-6 text-black sm:py-8">
             <div className="mx-auto max-w-6xl px-4">
               <FadeContent blur delay={60}>
-                {/* COMPACT HEADING */}
-
                 <div className="mb-6 flex flex-col items-center text-center sm:mb-8">
                   <h2 className="mb-4 text-3xl font-black tracking-tight text-[#171717] sm:text-4xl lg:text-5xl">
                     <ScrambledText text="VIP & Celebrity Highlights" />
@@ -1305,8 +1363,6 @@ export default function Home() {
 
                   <div className="mt-5 h-[3px] w-24 rounded-full bg-gradient-to-r from-transparent via-[#B8860B] to-transparent" />
                 </div>
-
-                {/* COMPACT PREMIUM CAROUSEL */}
 
                 <div className="relative overflow-hidden rounded-3xl border border-[#A87912]/15 bg-gradient-to-b from-[#E9DFCF] to-[#DED0BC] px-1 py-3 sm:px-4 sm:py-5">
                   <div className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E6B325]/15 blur-[90px]" />
@@ -1338,8 +1394,6 @@ export default function Home() {
                   />
                 </div>
 
-                {/* COMPACT FOOTER TEXT */}
-
                 <div className="mt-5 flex flex-col items-center justify-center gap-2 text-center">
                   <div className="flex items-center gap-2">
                     <span className="h-px w-10 bg-[#B8860B]/50" />
@@ -1357,8 +1411,6 @@ export default function Home() {
                   </p>
                 </div>
               </FadeContent>
-
-              {/* FULL-SCREEN GALLERY PREVIEW */}
 
               {activeHighlight !== null && (
                 <div
@@ -1438,26 +1490,26 @@ export default function Home() {
             </div>
           </section>
 
-          <BouncerProtectionDivider />
+          {/* NEW DIVIDER: VIP → TESTIMONIALS */}
+          <EventSectionDivider variant="chevron" />
 
           {/* TESTIMONIALS */}
-
           <FadeContent blur delay={80}>
             <TestimonialsExperience />
           </FadeContent>
 
-          <BouncerProtectionDivider />
+          {/* NEW DIVIDER: TESTIMONIALS → INSTAGRAM */}
+          <EventSectionDivider variant="scanner" />
 
           {/* INSTAGRAM SHOWCASE */}
-
           <FadeContent blur gray delay={80}>
             <InstagramShowcase />
           </FadeContent>
 
+          {/* ORIGINAL DIVIDER: INSTAGRAM → CONTACT */}
           <BouncerProtectionDivider />
 
           {/* VISITOR UPLOAD MODAL */}
-
           {uploadOpen && (
             <div
               className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-black/90 p-3 backdrop-blur-md sm:p-6"
@@ -1537,9 +1589,7 @@ export default function Home() {
                       </div>
 
                       <form onSubmit={handleSubmit} className="space-y-7">
-
                         {/* PERSONAL DETAILS */}
-
                         <div>
                           <h3 className="mb-4 text-sm font-bold tracking-widest text-[#E6B325]">
                             01 — PERSONAL INFORMATION
@@ -1652,7 +1702,6 @@ export default function Home() {
                         </div>
 
                         {/* PROFESSIONAL DETAILS */}
-
                         <div>
                           <h3 className="mb-4 text-sm font-bold tracking-widest text-[#E6B325]">
                             02 — PROFESSIONAL DETAILS
@@ -1765,7 +1814,6 @@ export default function Home() {
                         </div>
 
                         {/* UPLOAD FILES */}
-
                         <div>
                           <h3 className="mb-4 text-sm font-bold tracking-widest text-[#E6B325]">
                             03 — UPLOAD YOUR MEDIA
@@ -1787,11 +1835,9 @@ export default function Home() {
                                 ) : (
                                   <>
                                     <span className="text-4xl">📸</span>
-
                                     <span className="mt-3 text-sm font-bold text-white">
                                       Upload Profile Photo
                                     </span>
-
                                     <span className="mt-1 text-xs text-stone-500">
                                       JPG, PNG or WEBP · Max 10 MB
                                     </span>
@@ -1830,11 +1876,9 @@ export default function Home() {
                                 ) : (
                                   <>
                                     <span className="text-4xl">🎬</span>
-
                                     <span className="mt-3 text-sm font-bold text-white">
                                       Upload Entrance Video
                                     </span>
-
                                     <span className="mt-1 text-xs text-stone-500">
                                       MP4, WEBM or MOV · Max 100 MB
                                     </span>
