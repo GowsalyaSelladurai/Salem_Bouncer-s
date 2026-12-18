@@ -12,14 +12,13 @@ import { inr } from "@/utils/format";
 import StaffCard from "../components/StaffCard";
 import SmokeCursor from "../components/SmokeCursor";
 
-import TeamIntroduction from "@/portals/customer/components/TeamIntroduction";
 import TeamSpecializations from "@/portals/customer/components/TeamSpecialization";
 import TeamStrengthTrust from "@/portals/customer/components/TeamStrengthTrust";
 import TeamInAction from "@/portals/customer/components/TeamInAction";
 import TeamTestimonials from "@/portals/customer/components/TeamTestimonials";
 import TeamFinalCTA from "@/portals/customer/components/TeamFinalCTA";
+import TeamsHero from "../components/TeamsHero";
 
-import TeamVideoBackground from "@/portals/customer/components/TeamVideoBackground";
 
 type F = {
   service: string;
@@ -56,14 +55,10 @@ export default function Team() {
 
   return (
     <div className="team-page min-h-screen w-full">
+      {/* 01 - TeamsHero*/}
+      <TeamsHero />
 
-      {/* 01 — INTRO VIDEO + TEAM HERO
-          ONE SHARED VIDEO BACKGROUND */}
-      <TeamVideoBackground />
-
-      {/* 02 — TEAM INTRODUCTION */}
-      <TeamIntroduction />
-
+      
       {/* 03 — MEET OUR PROFESSIONALS */}
       <section
         id="team-members"
