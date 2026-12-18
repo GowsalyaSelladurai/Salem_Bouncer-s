@@ -214,13 +214,23 @@ const bookingInputSchema = z
       return z.NEVER;
     }
 
-    if (data.bookingModel === "CONSULTANCY" && data.selectedPackages.length > 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["selectedPackages"],
-        message: "Packages cannot be selected under the Consultancy booking model.",
-      });
-      return z.NEVER;
+    if (data.bookingModel === "CONSULTANCY") {
+      if (data.selectedPackages.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["selectedPackages"],
+          message: "Packages cannot be selected under the Consultancy booking model.",
+        });
+        return z.NEVER;
+      }
+      if (data.selectedStaffIds.length > data.staffCount) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["selectedStaffIds"],
+          message: `You can select at most ${data.staffCount} staff member(s) matching your requested staff count.`,
+        });
+        return z.NEVER;
+      }
     }
 
     if (data.bookingModel === "PACKAGE") {
@@ -229,14 +239,6 @@ const bookingInputSchema = z
           code: "custom",
           path: ["selectedStaffIds"],
           message: "Individual staff cannot be selected under the Package booking model.",
-        });
-        return z.NEVER;
-      }
-      if (data.selectedPackages.length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["selectedPackages"],
-          message: "Select at least one package.",
         });
         return z.NEVER;
       }
@@ -312,6 +314,22 @@ const catalogFilterSchema = z.object({
   maxWeight: z.coerce.number().int().min(30).max(250).optional(),
   gender: z.enum(["Male", "Female"]).optional(),
   service: z.string().trim().min(1).max(100).optional(),
+  eventDate: z
+    .string()
+    .trim()
+    .refine(isValidCalendarDate, "Enter a valid event date (YYYY-MM-DD).")
+    .optional(),
+  endDate: z
+    .string()
+    .trim()
+    .refine(isValidCalendarDate, "Enter a valid end date (YYYY-MM-DD).")
+    .optional(),
+  startTime: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid start time (HH:MM).")
+    .optional(),
+  duration: z.enum(BOOKING_DURATION_OPTIONS).optional(),
 });
 
 export type CatalogFilterQuery = z.infer<typeof catalogFilterSchema>;
@@ -328,6 +346,10 @@ export function parseCatalogFilterQuery(searchParams: URLSearchParams): CatalogF
     maxWeight: clean("maxWeight"),
     gender: clean("gender"),
     service: clean("service"),
+    eventDate: clean("eventDate"),
+    endDate: clean("endDate"),
+    startTime: clean("startTime"),
+    duration: clean("duration"),
   });
   if (!result.success) throw validationError(zodIssuesToFieldErrors(result.error));
   return result.data;

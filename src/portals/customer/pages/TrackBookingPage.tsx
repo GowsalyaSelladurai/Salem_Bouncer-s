@@ -6,11 +6,14 @@ import { BookingApiError, trackBooking } from "@/lib/api/booking-client";
 import type { BookingTrackingData } from "@/types/booking-api";
 import { inr } from "@/utils/format";
 
+const BOOKING_REF_PATTERN = /^SB-BKG-[0-9]{6,}$/;
+
 export default function TrackBookingPage() {
   const [referenceNumber, setReferenceNumber] = useState("");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [result, setResult] = useState<BookingTrackingData | null>(null);
 
   useEffect(() => {
@@ -21,19 +24,43 @@ export default function TrackBookingPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    setFieldErrors({});
     setResult(null);
 
+    const normalizedRef = referenceNumber.trim().toUpperCase();
+    const trimmedEmail = email.trim();
+    const clientErrors: Record<string, string> = {};
+
+    if (!normalizedRef) {
+      clientErrors.referenceNumber = "Booking reference is required.";
+    } else if (!BOOKING_REF_PATTERN.test(normalizedRef)) {
+      clientErrors.referenceNumber = "Enter a valid booking reference (e.g. SB-BKG-001001).";
+    }
+
+    if (!trimmedEmail) {
+      clientErrors.email = "Email address is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      clientErrors.email = "Enter a valid email address.";
+    }
+
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      setError("Please correct the highlighted fields and try again.");
+      return;
+    }
+
+    setLoading(true);
     try {
       const data = await trackBooking({
-        referenceNumber: referenceNumber.trim().toUpperCase(),
-        email: email.trim(),
+        referenceNumber: normalizedRef,
+        email: trimmedEmail,
       });
       setResult(data);
     } catch (err) {
       if (err instanceof BookingApiError) {
-        setError(err.message);
+        setFieldErrors(err.fieldErrors);
+        setError(err.fieldErrors._form ?? err.message);
       } else {
         setError("Could not look up booking. Please try again.");
       }
@@ -49,7 +76,7 @@ export default function TrackBookingPage() {
         Enter both your booking reference number and the email address used when submitting your booking.
       </p>
 
-      <form onSubmit={handleSubmit} className="card mt-6 grid gap-4 sm:grid-cols-2">
+      <form onSubmit={handleSubmit} noValidate className="card mt-6 grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="track-ref" className="label">
             Booking reference
@@ -60,9 +87,28 @@ export default function TrackBookingPage() {
             required
             placeholder="SB-BKG-001001"
             value={referenceNumber}
-            onChange={(e) => setReferenceNumber(e.target.value)}
-            className="input font-mono uppercase"
+            aria-invalid={Boolean(fieldErrors.referenceNumber) || undefined}
+            aria-describedby={
+              fieldErrors.referenceNumber ? "track-ref-hint track-ref-error" : "track-ref-hint"
+            }
+            onChange={(e) => {
+              setReferenceNumber(e.target.value);
+              if (fieldErrors.referenceNumber) {
+                setFieldErrors(({ referenceNumber: _removed, ...rest }) => rest);
+              }
+            }}
+            className={`input font-mono uppercase ${
+              fieldErrors.referenceNumber ? "border-red-500 focus:border-red-500 focus:ring-red-200" : ""
+            }`}
           />
+          <p id="track-ref-hint" className="mt-1 text-xs text-stone-500">
+            Expected format: <span className="font-mono">SB-BKG-001001</span>
+          </p>
+          {fieldErrors.referenceNumber && (
+            <p id="track-ref-error" className="mt-1 text-xs text-red-600">
+              {fieldErrors.referenceNumber}
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor="track-email" className="label">
@@ -74,9 +120,23 @@ export default function TrackBookingPage() {
             required
             placeholder="you@example.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="input"
+            aria-invalid={Boolean(fieldErrors.email) || undefined}
+            aria-describedby={fieldErrors.email ? "track-email-error" : undefined}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors(({ email: _removed, ...rest }) => rest);
+              }
+            }}
+            className={`input ${
+              fieldErrors.email ? "border-red-500 focus:border-red-500 focus:ring-red-200" : ""
+            }`}
           />
+          {fieldErrors.email && (
+            <p id="track-email-error" className="mt-1 text-xs text-red-600">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
         <div className="sm:col-span-2">
           <button type="submit" disabled={loading} className="btn">
@@ -142,7 +202,13 @@ export default function TrackBookingPage() {
           {result.bookingModel === "CONSULTANCY" && (
             <div className="text-sm">
               <h3 className="font-bold">Selected staff</h3>
-              {result.selectedStaff.length > 0 ? (
+              {result.status !== "CONFIRMED" &&
+              result.status !== "STAFF_ASSIGNED" &&
+              result.status !== "COMPLETED" ? (
+                <p className="mt-1 text-stone-500">
+                  Assigned staff details will be visible once your booking is confirmed by our team.
+                </p>
+              ) : result.selectedStaff.length > 0 ? (
                 <ul className="mt-1 list-disc pl-5 text-stone-700">
                   {result.selectedStaff.map((s) => (
                     <li key={s.displayName}>

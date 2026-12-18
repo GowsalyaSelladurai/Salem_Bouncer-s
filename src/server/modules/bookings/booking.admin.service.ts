@@ -44,6 +44,19 @@ function toSummary(row: RepoSummaryRow): AdminBookingSummary {
 
 async function toDetail(row: RepoDetailRow): Promise<AdminBookingDetail> {
   const adminNamesById = await loadAdminNamesMap(row.statusHistory.map((h) => h.changedBy));
+  const includedStaffById = new Map<
+    string,
+    { id: string; code: string; displayName: string; serviceCategory: string }
+  >();
+  for (const sel of row.packageSelections) {
+    for (const link of sel.package?.includedStaff ?? []) {
+      const st = link.staffProfile;
+      if (st && !includedStaffById.has(st.id)) {
+        includedStaffById.set(st.id, st);
+      }
+    }
+  }
+
   return {
     ...toSummary(row),
     countryIso: row.countryIso,
@@ -60,7 +73,13 @@ async function toDetail(row: RepoDetailRow): Promise<AdminBookingDetail> {
     notificationLastError: row.notificationLastError,
     services: row.services,
     staffSelections: row.staffSelections,
-    packageSelections: row.packageSelections,
+    packageSelections: row.packageSelections.map((p) => ({
+      id: p.id,
+      packageNameSnapshot: p.packageNameSnapshot,
+      quantity: p.quantity,
+      unitPriceInrSnapshot: p.unitPriceInrSnapshot,
+    })),
+    packageIncludedStaff: [...includedStaffById.values()],
     statusHistory: row.statusHistory.map((h) => ({
       id: h.id,
       fromStatus: h.fromStatus,

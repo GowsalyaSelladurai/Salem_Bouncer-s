@@ -91,7 +91,7 @@ export default function Contact() {
   /* REAL SUBMISSION STATE */
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [referenceNumber, setReferenceNumber] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   /* COUNTRY SELECTOR (default +91) */
   const [countryIso, setCountryIso] = useState(DEFAULT_COUNTRY_ISO);
@@ -175,7 +175,7 @@ export default function Contact() {
     setAnimationState("animating");
     setSubmitError(null);
     setFieldErrors({});
-    setReferenceNumber(null);
+    setSuccessMessage(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -183,7 +183,7 @@ export default function Contact() {
     try {
       const result = await submitEnquiry(payload, key, controller.signal);
 
-      setReferenceNumber(result.referenceNumber);
+      setSuccessMessage(result.message);
       setAnimationState("success");
 
       form.reset();
@@ -1415,18 +1415,11 @@ export default function Contact() {
                   aria-atomic="true"
                   className="mt-4"
                 >
-                  {referenceNumber && (
+                  {successMessage && (
                     <div className="rounded-xl border border-[#B8860B]/30 bg-[#FFF8E8] px-4 py-3 text-sm leading-6 text-[#5B461C]">
                       <p className="font-semibold">✓ Enquiry received</p>
 
-                      <p className="mt-1">
-                        Thank you. Our team will contact you shortly. Your
-                        reference number is{" "}
-                        <strong className="select-all tracking-wide">
-                          {referenceNumber}
-                        </strong>
-                        . Please keep it for any follow-up.
-                      </p>
+                      <p className="mt-1">{successMessage}</p>
                     </div>
                   )}
 

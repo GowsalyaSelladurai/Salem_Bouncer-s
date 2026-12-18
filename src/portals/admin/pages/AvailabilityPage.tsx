@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -11,13 +12,13 @@ import {
   BriefcaseBusiness, Coffee, AlertCircle, Phone, Mail, ArrowRight,
 } from "lucide-react";
 
-// Match Admin Gallery typography: Space Grotesk for headings, DM Sans for body.
 const headingFont = Space_Grotesk({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-space-grotesk",
   display: "swap",
 });
+
 const bodyFont = DM_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
@@ -63,6 +64,9 @@ type Assignment = {
   id: string | number;
   staffId: string | number;
   bookingId?: string | number | null;
+  bookingReference?: string | null;
+  customer?: string | null;
+  service?: string | null;
   startAt: string;
   endAt: string;
   location?: string | null;
@@ -76,6 +80,15 @@ type Booking = {
   service?: string;
   date?: string;
   status?: string;
+  startAt?: string;
+  endAt?: string;
+  eventStartAt?: string;
+  eventEndAt?: string;
+  startTime?: string;
+  endTime?: string;
+  location?: string;
+  reference?: string;
+  bookingReference?: string;
 };
 
 type Tab = "overview" | "availability" | "assignments";
@@ -96,7 +109,6 @@ const buttonPrimary =
 const buttonSecondary =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-[#deded5] bg-white px-4 py-3 text-sm font-semibold text-[#45463e] transition hover:border-[#d8bd55] hover:bg-[#fffdf4]";
 
-// India date in YYYY-MM-DD format.
 function getTodayDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -309,9 +321,52 @@ function StatCard({
   );
 }
 
+function getBookingRange(booking?: Booking | null) {
+  if (!booking) return null;
+
+  const startValue = booking.startAt || booking.eventStartAt;
+  const endValue = booking.endAt || booking.eventEndAt;
+
+  if (startValue && endValue) {
+    const start = new Date(startValue);
+    const end = new Date(endValue);
+
+    if (
+      Number.isFinite(start.getTime()) &&
+      Number.isFinite(end.getTime()) &&
+      end > start
+    ) {
+      return { start, end };
+    }
+  }
+
+  // Some booking responses provide a date and separate time fields.
+  // Do not invent missing times; the server remains authoritative.
+  if (booking.date && booking.startTime && booking.endTime) {
+    const dateValue = booking.date.slice(0, 10);
+    const start = new Date(`${dateValue}T${booking.startTime}:00`);
+    const end = new Date(`${dateValue}T${booking.endTime}:00`);
+
+    if (
+      Number.isFinite(start.getTime()) &&
+      Number.isFinite(end.getTime()) &&
+      end > start
+    ) {
+      return { start, end };
+    }
+  }
+
+  return null;
+}
+
+function isBookingSelectable(booking: Booking) {
+  const status = (booking.status || "").toUpperCase();
+
+  return !["CANCELLED", "CANCELED", "COMPLETED", "REJECTED"].includes(status);
+}
+
 export default function AvailabilityPage() {
   const [tab, setTab] = useState<Tab>("overview");
-
   const availabilitySectionRef = useRef<HTMLElement | null>(null);
 
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -326,8 +381,6 @@ export default function AvailabilityPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-
-  // Default date is today in India.
   const [selectedDate, setSelectedDate] = useState(getTodayDate);
 
   const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
@@ -344,15 +397,10 @@ export default function AvailabilityPage() {
 
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
 
+  // Booking is the source of truth for event date, time and location.
   const [assignmentForm, setAssignmentForm] = useState({
     bookingId: "",
-    startDate: getTodayDate(),
-    endDate: getTodayDate(),
-    startTime: "09:00",
-    endTime: "18:00",
-    location: "",
     notes: "",
-    oneDay: true,
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -399,17 +447,30 @@ export default function AvailabilityPage() {
             : availabilityData.availability ?? []
         );
 
-        setLeaves(availabilityData.leaves ?? []);
+        setLeaves(
+          Array.isArray(availabilityData.leaves)
+            ? availabilityData.leaves
+            : []
+        );
 
-        setStaff((previous) => {
-          const incoming =
-            availabilityData.staff ?? assignmentData.staff ?? [];
-          return incoming.length ? incoming : previous;
-        });
+        const incomingStaff =
+          availabilityData.staff ?? assignmentData.staff ?? [];
 
-        setAssignments(assignmentData.assignments ?? []);
+        if (Array.isArray(incomingStaff)) {
+          setStaff(incomingStaff);
+        }
+
+        setAssignments(
+          Array.isArray(assignmentData.assignments)
+            ? assignmentData.assignments
+            : []
+        );
+
+        const incomingBookings =
+          availabilityData.bookings ?? assignmentData.bookings ?? [];
+
         setBookings(
-          availabilityData.bookings ?? assignmentData.bookings ?? []
+          Array.isArray(incomingBookings) ? incomingBookings : []
         );
       } catch (error) {
         notify(
@@ -428,7 +489,6 @@ export default function AvailabilityPage() {
     loadData();
   }, [loadData]);
 
-  // Selected date: local India calendar day.
   const selectedDateRange = useMemo(() => {
     const [year, month, day] = selectedDate.split("-").map(Number);
 
@@ -438,7 +498,6 @@ export default function AvailabilityPage() {
     return { start, end };
   }, [selectedDate]);
 
-  // Check whether a time period overlaps the selected date.
   const overlapsSelectedDate = useCallback(
     (item: { startAt: string; endAt: string }) => {
       const start = new Date(item.startAt);
@@ -454,7 +513,6 @@ export default function AvailabilityPage() {
     [selectedDateRange]
   );
 
-  // Unavailable blocks for the selected date.
   const unavailableIds = useMemo(
     () =>
       new Set(
@@ -469,7 +527,6 @@ export default function AvailabilityPage() {
     [availability, overlapsSelectedDate]
   );
 
-  // Approved leave for the selected date.
   const leaveIds = useMemo(
     () =>
       new Set(
@@ -484,7 +541,6 @@ export default function AvailabilityPage() {
     [leaves, overlapsSelectedDate]
   );
 
-  // Active assignments for the selected date.
   const assignedIds = useMemo(
     () =>
       new Set(
@@ -561,7 +617,6 @@ export default function AvailabilityPage() {
     return "Available on selected date";
   };
 
-  // Detail modal: unavailable periods overlapping selected date.
   const getStaffUnavailablePeriods = (staffId: string | number) =>
     availability
       .filter(
@@ -604,34 +659,24 @@ export default function AvailabilityPage() {
           new Date(b.startAt).getTime()
       );
 
-  // Assignment date range for staff selection.
-  const assignmentRange = useMemo(() => {
-    const { startDate, endDate, startTime, endTime, oneDay } =
-      assignmentForm;
+  const selectedBooking = useMemo(
+    () =>
+      bookings.find(
+        (booking) => String(booking.id) === String(assignmentForm.bookingId)
+      ) ?? null,
+    [bookings, assignmentForm.bookingId]
+  );
 
-    if (!startDate || !startTime || !endTime) return null;
-
-    const finalEndDate = oneDay ? startDate : endDate;
-
-    if (!finalEndDate || finalEndDate < startDate) return null;
-
-    const start = new Date(`${startDate}T${startTime}:00`);
-    const end = new Date(`${finalEndDate}T${endTime}:00`);
-
-    if (
-      !Number.isFinite(start.getTime()) ||
-      !Number.isFinite(end.getTime()) ||
-      end <= start
-    ) {
-      return null;
-    }
-
-    return { start, end };
-  }, [assignmentForm]);
+  const assignmentRange = useMemo(
+    () => getBookingRange(selectedBooking),
+    [selectedBooking]
+  );
 
   const isStaffAvailableForAssignment = useCallback(
     (staffId: string | number) => {
-      if (!assignmentRange) return false;
+      // If the booking response does not include its complete interval,
+      // do not guess its time. The assignment API validates it authoritatively.
+      if (!assignmentRange) return true;
 
       const id = String(staffId);
 
@@ -640,6 +685,8 @@ export default function AvailabilityPage() {
         const end = new Date(item.endAt);
 
         return (
+          Number.isFinite(start.getTime()) &&
+          Number.isFinite(end.getTime()) &&
           start < assignmentRange.end &&
           end > assignmentRange.start
         );
@@ -672,12 +719,15 @@ export default function AvailabilityPage() {
   );
 
   const availableStaff = useMemo(
-    () => staff.filter((person) => isStaffAvailableForAssignment(person.id)),
+    () =>
+      staff.filter((person) =>
+        isStaffAvailableForAssignment(person.id)
+      ),
     [staff, isStaffAvailableForAssignment]
   );
 
   const handleAvailabilitySubmit = async (
-    event: React.FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
 
@@ -720,7 +770,6 @@ export default function AvailabilityPage() {
       }
 
       notify("Unavailable period saved successfully");
-
       setShowAvailabilityModal(false);
 
       setAvailabilityForm({
@@ -743,126 +792,86 @@ export default function AvailabilityPage() {
   };
 
   const handleAssignmentSubmit = async (
-    event: React.FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault();
+
+    if (!assignmentForm.bookingId) {
+      notify("Please select a booking", "error");
+      return;
+    }
+
+    if (!selectedBooking || !isBookingSelectable(selectedBooking)) {
+      notify("Please select a valid active booking", "error");
+      return;
+    }
 
     if (selectedStaffIds.length === 0) {
       notify("Please select at least one staff member", "error");
       return;
     }
 
-    const { startDate, endDate, startTime, endTime } = assignmentForm;
-
-    if (
-      !startDate ||
-      !startTime ||
-      !endTime ||
-      (!assignmentForm.oneDay && !endDate)
-    ) {
-      notify("Please select assignment date and time", "error");
-      return;
-    }
-
-    const finalEndDate = assignmentForm.oneDay ? startDate : endDate;
-
-    if (finalEndDate < startDate) {
-      notify("End date must be on or after start date", "error");
-      return;
-    }
-
-    const startAt = new Date(`${startDate}T${startTime}:00`);
-    const endAt = new Date(`${finalEndDate}T${endTime}:00`);
-
-    if (endAt <= startAt) {
-      notify("End date/time must be after start date/time", "error");
-      return;
-    }
-
-    // Validate selected staff against the actual assignment date/time.
     const invalidStaff = selectedStaffIds.filter(
       (id) => !isStaffAvailableForAssignment(id)
     );
 
     if (invalidStaff.length > 0) {
       notify(
-        "Some selected staff are unavailable for this assignment date/time. Please select again.",
+        "Some selected staff are unavailable for this booking. Please select again.",
         "error"
       );
-
       await loadData(true);
       return;
     }
 
     setSubmitting(true);
 
-    let succeeded = 0;
-
     try {
-      for (const staffId of selectedStaffIds) {
-        const response = await fetch(
-          "/api/admin/availability/assignments",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              staffId,
-              bookingId: assignmentForm.bookingId || null,
-              startAt: startAt.toISOString(),
-              endAt: endAt.toISOString(),
-              location: assignmentForm.location,
-              notes: assignmentForm.notes,
-            }),
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          const conflictMessage = data.conflicts
-            ?.map(
-              (conflict: { staffId: number; reason: string }) =>
-                `${getStaffName(staff, conflict.staffId)}: ${conflict.reason}`
-            )
-            .join(", ");
-
-          throw new Error(
-            conflictMessage ||
-              data.error ||
-              `Unable to assign staff ${getStaffName(staff, staffId)}`
-          );
+      // IMPORTANT:
+      // One request for all selected staff.
+      // Backend gets the real booking date/time and validates availability.
+      const response = await fetch(
+        "/api/admin/availability/assignments",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: assignmentForm.bookingId,
+            staffIds: selectedStaffIds,
+            notes: assignmentForm.notes.trim() || undefined,
+          }),
         }
+      );
 
-        succeeded += 1;
+      const data = await response.json();
+
+      if (!response.ok) {
+        const conflictMessage = Array.isArray(data.conflicts)
+          ? data.conflicts
+              .map(
+                (conflict: { staffId: string | number; reason: string }) =>
+                  `${getStaffName(staff, conflict.staffId)}: ${conflict.reason}`
+              )
+              .join(", ")
+          : "";
+
+        throw new Error(
+          conflictMessage || data.error || "Unable to assign staff"
+        );
       }
 
-      notify(`${succeeded} staff member(s) assigned successfully`);
+      notify(`${selectedStaffIds.length} staff member(s) assigned successfully`);
 
       setShowAssignmentModal(false);
       setSelectedStaffIds([]);
-
-      setAssignmentForm({
-        bookingId: "",
-        startDate: getTodayDate(),
-        endDate: getTodayDate(),
-        startTime: "09:00",
-        endTime: "18:00",
-        location: "",
-        notes: "",
-        oneDay: true,
-      });
+      setAssignmentForm({ bookingId: "", notes: "" });
 
       await loadData(true);
     } catch (error) {
       notify(
-        `${error instanceof Error ? error.message : "Unable to assign staff"}${
-          succeeded
-            ? ` (${succeeded} assignment(s) were saved before the error.)`
-            : ""
-        }`,
+        error instanceof Error ? error.message : "Unable to assign staff",
         "error"
       );
-
       await loadData(true);
     } finally {
       setSubmitting(false);
@@ -890,8 +899,7 @@ export default function AvailabilityPage() {
         throw new Error(data.error || "Unable to remove assignment");
       }
 
-      notify("Assignment removed");
-
+      notify("Assignment removed successfully");
       await loadData(true);
     } catch (error) {
       notify(
@@ -917,31 +925,15 @@ export default function AvailabilityPage() {
           font-family: var(--font-space-grotesk), sans-serif;
         }
         @keyframes floatSoft {
-          0%,
-          100% {
-            transform: translateY(0);
-          }
-          50% {
-            transform: translateY(-10px);
-          }
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-10px); }
         }
         @keyframes pulseSoft {
-          0%,
-          100% {
-            opacity: 0.45;
-            transform: scale(0.95);
-          }
-          50% {
-            opacity: 0.9;
-            transform: scale(1.05);
-          }
+          0%, 100% { opacity: 0.45; transform: scale(0.95); }
+          50% { opacity: 0.9; transform: scale(1.05); }
         }
-        .float-soft {
-          animation: floatSoft 5s ease-in-out infinite;
-        }
-        .pulse-soft {
-          animation: pulseSoft 3s ease-in-out infinite;
-        }
+        .float-soft { animation: floatSoft 5s ease-in-out infinite; }
+        .pulse-soft { animation: pulseSoft 3s ease-in-out infinite; }
         .availability-scroll::-webkit-scrollbar {
           height: 5px;
           width: 5px;
@@ -956,45 +948,79 @@ export default function AvailabilityPage() {
           letter-spacing: -0.045em;
           line-height: 1.3;
         }
-
-        /* DEVICE-ADAPTIVE LAYOUT: availability */
-        .sb-availability-page { width:100%; min-width:0; padding:clamp(12px,2vw,32px); font-size:clamp(12px,.9vw,15px); }
+        .sb-availability-page {
+          width:100%;
+          min-width:0;
+          padding:clamp(12px,2vw,32px);
+          font-size:clamp(12px,.9vw,15px);
+        }
         .sb-availability-page > div { width:100%; min-width:0; }
-        .sb-availability-page :is(button,input,select,textarea) { max-width:100%; min-width:0; }
-        .sb-availability-page :is(h1,h2,h3,p,span,label) { overflow-wrap:anywhere; }
-        .sb-availability-page .availability-scroll { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+        .sb-availability-page :is(button,input,select,textarea) {
+          max-width:100%;
+          min-width:0;
+        }
+        .sb-availability-page :is(h1,h2,h3,p,span,label) {
+          overflow-wrap:anywhere;
+        }
+        .sb-availability-page .availability-scroll {
+          max-width:100%;
+          overflow-x:auto;
+          -webkit-overflow-scrolling:touch;
+        }
         .sb-availability-page table { min-width:620px; }
         .sb-availability-page [class*="grid-cols-"] { min-width:0; }
         @media (max-width:1024px) {
           .sb-availability-page { padding:18px; }
-          .sb-availability-page .availability-display { font-size:clamp(20px,3vw,30px); }
+          .sb-availability-page .availability-display {
+            font-size:clamp(20px,3vw,30px);
+          }
         }
         @media (max-width:768px) {
           .sb-availability-page { padding:14px; }
-          .sb-availability-page :is(.flex.items-center.justify-between,.flex.justify-between) { flex-wrap:wrap; gap:12px; }
+          .sb-availability-page :is(.flex.items-center.justify-between,.flex.justify-between) {
+            flex-wrap:wrap;
+            gap:12px;
+          }
           .sb-availability-page button { min-height:40px; }
-          .sb-availability-page input,.sb-availability-page select,.sb-availability-page textarea { font-size:16px; }
+          .sb-availability-page input,
+          .sb-availability-page select,
+          .sb-availability-page textarea { font-size:16px; }
           .sb-availability-page .availability-scroll { margin-inline:-2px; }
-          .sb-availability-page .availability-display { font-size:clamp(19px,5vw,26px); }
+          .sb-availability-page .availability-display {
+            font-size:clamp(19px,5vw,26px);
+          }
         }
         @media (max-width:520px) {
           .sb-availability-page { padding:10px; }
-          .sb-availability-page .mx-auto.max-w-\[1500px\] { width:100%; }
-          .sb-availability-page :is(.rounded-2xl,.rounded-3xl) { border-radius:16px; }
+          .sb-availability-page .mx-auto.max-w-\\[1500px\\] { width:100%; }
+          .sb-availability-page :is(.rounded-2xl,.rounded-3xl) {
+            border-radius:16px;
+          }
           .sb-availability-page :is(.p-6,.p-8) { padding:14px; }
           .sb-availability-page :is(.px-6,.px-8) { padding-inline:14px; }
-          .sb-availability-page :is(.text-3xl,.text-4xl) { font-size:clamp(21px,6vw,27px); line-height:1.2; }
-          .sb-availability-page :is(.text-xl,.text-2xl) { font-size:clamp(17px,4.8vw,21px); }
+          .sb-availability-page :is(.text-3xl,.text-4xl) {
+            font-size:clamp(21px,6vw,27px);
+            line-height:1.2;
+          }
+          .sb-availability-page :is(.text-xl,.text-2xl) {
+            font-size:clamp(17px,4.8vw,21px);
+          }
           .sb-availability-page .availability-scroll { border-radius:12px; }
           .sb-availability-page table { min-width:570px; }
         }
         @media (prefers-reduced-motion:reduce) {
-          .sb-availability-page *, .sb-availability-page *::before, .sb-availability-page *::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+          .sb-availability-page *,
+          .sb-availability-page *::before,
+          .sb-availability-page *::after {
+            animation-duration:.01ms!important;
+            transition-duration:.01ms!important;
+            scroll-behavior:auto!important;
+          }
         }
       `}</style>
 
       <div className="mx-auto max-w-[1500px]">
-        {/* Header */}
+        {/* HEADER */}
         <motion.header
           initial={{ opacity: 0, y: -15 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1051,7 +1077,7 @@ export default function AvailabilityPage() {
           </div>
         </motion.header>
 
-        {/* Hero */}
+        {/* HERO */}
         <motion.section
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1111,7 +1137,7 @@ export default function AvailabilityPage() {
           </div>
         </motion.section>
 
-        {/* Selected date indicator */}
+        {/* SELECTED DATE */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e5dfc8] bg-[#fbfbf8] px-5 py-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#77786f]">
@@ -1132,7 +1158,7 @@ export default function AvailabilityPage() {
           </button>
         </div>
 
-        {/* Statistics */}
+        {/* STATISTICS */}
         <section className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Total team"
@@ -1142,7 +1168,6 @@ export default function AvailabilityPage() {
             index={0}
             accent="bg-[#fff3bd] text-[#9a7900]"
           />
-
           <StatCard
             title="Available"
             value={availableCount}
@@ -1151,7 +1176,6 @@ export default function AvailabilityPage() {
             index={1}
             accent="bg-[#fff3bd] text-[#806300]"
           />
-
           <StatCard
             title="Not available"
             value={unavailableCount}
@@ -1160,7 +1184,6 @@ export default function AvailabilityPage() {
             index={2}
             accent="bg-[#eeeeea] text-[#55564e]"
           />
-
           <StatCard
             title="Active assignments"
             value={activeAssignments}
@@ -1171,7 +1194,7 @@ export default function AvailabilityPage() {
           />
         </section>
 
-        {/* Tabs */}
+        {/* TABS */}
         <div className="mb-6 overflow-x-auto availability-scroll">
           <div className="flex min-w-max items-center gap-2 rounded-2xl border border-[#e4e3dc] bg-[#fbfbf8] p-2">
             {tabs.map((item) => {
@@ -2147,10 +2170,92 @@ export default function AvailabilityPage() {
           {showAssignmentModal && (
             <Modal
               title="Create staff assignment"
-              subtitle="Select staff members available for the assignment date and time."
+              subtitle="Select an existing booking and allocate available staff."
               onClose={() => setShowAssignmentModal(false)}
             >
               <form onSubmit={handleAssignmentSubmit} className="space-y-4">
+                <div>
+                  <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
+                    Select booking *
+                  </label>
+
+                  <select
+                    required
+                    value={assignmentForm.bookingId}
+                    onChange={(event) => {
+                      setAssignmentForm((previous) => ({
+                        ...previous,
+                        bookingId: event.target.value,
+                      }));
+                      setSelectedStaffIds([]);
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="">Choose an active booking</option>
+                    {bookings
+                      .filter(isBookingSelectable)
+                      .map((booking) => (
+                        <option key={booking.id} value={booking.id}>
+                          {booking.customer || "Booking"} — {booking.service || "Event"}
+                          {booking.date ? ` (${formatDate(booking.date)})` : ""}
+                          {booking.reference || booking.bookingReference
+                            ? ` · ${booking.reference || booking.bookingReference}`
+                            : ""}
+                        </option>
+                      ))}
+                  </select>
+
+                  {bookings.filter(isBookingSelectable).length === 0 && (
+                    <p className="mt-2 text-xs font-medium text-[#806300]">
+                      No active bookings available. Create or confirm a booking first.
+                    </p>
+                  )}
+                </div>
+
+                {selectedBooking && (
+                  <div className="rounded-xl border border-[#e8dfb9] bg-[#fff9e3] p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#806300]">
+                      Selected booking
+                    </p>
+                    <p className="mt-2 text-sm font-bold text-[#292a25]">
+                      {selectedBooking.customer || "Booking"}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-[#55564e]">
+                      {selectedBooking.service || "Event"}
+                    </p>
+
+                    {selectedBooking.date && (
+                      <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-[#55564e]">
+                        <CalendarDays size={14} />
+                        {formatDate(selectedBooking.date)}
+                      </p>
+                    )}
+
+                    {assignmentRange && (
+                      <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-[#55564e]">
+                        <Clock3 size={14} />
+                        {formatDate(assignmentRange.start.toISOString())}
+                        {" · "}
+                        {formatTime(assignmentRange.start.toISOString())}
+                        {" – "}
+                        {formatTime(assignmentRange.end.toISOString())}
+                      </p>
+                    )}
+
+                    {(selectedBooking.location) && (
+                      <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-[#55564e]">
+                        <MapPin size={14} />
+                        {selectedBooking.location}
+                      </p>
+                    )}
+
+                    <p className="mt-3 text-xs leading-5 text-[#806300]">
+                      Booking schedule is used for assignment. The server checks the
+                      actual event time before saving.
+                    </p>
+                  </div>
+                )}
+
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <label className="text-xs font-bold uppercase tracking-wider text-[#45463e]">
@@ -2162,70 +2267,75 @@ export default function AvailabilityPage() {
                   </div>
 
                   <p className="mb-2 text-xs font-medium text-[#55564e]">
-                    Staff availability is checked against the assignment date and time below.
+                    Staff availability is checked against the selected booking.
                   </p>
 
                   <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-[#deded5] bg-white p-3">
-                    {availableStaff.map((person) => {
-                      const id = String(person.id);
-                      const checked = selectedStaffIds.includes(id);
-
-                      return (
-                        <label
-                          key={person.id}
-                          className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${
-                            checked
-                              ? "border-[#d6ad00] bg-[#fff9df]"
-                              : "border-[#efeee8] hover:bg-[#fafaf6]"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(event) =>
-                              setSelectedStaffIds((previous) =>
-                                event.target.checked
-                                  ? [...previous, id]
-                                  : previous.filter((value) => value !== id)
-                              )
-                            }
-                            className="h-4 w-4 accent-[#d6ad00]"
-                          />
-
-                          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fff2b8] text-sm font-bold text-[#8d6d00]">
-                            {person.name.slice(0, 1).toUpperCase()}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-bold">{person.name}</p>
-                            <p className="text-xs text-[#55564e]">
-                              {person.service || person.spec || "Security staff"}
-                            </p>
-                          </div>
-
-                          {checked && <CheckCircle2 size={18} className="text-[#987500]" />}
-                        </label>
-                      );
-                    })}
-
-                    {availableStaff.length === 0 && (
+                    {!assignmentForm.bookingId ? (
                       <p className="p-3 text-sm font-medium text-[#55564e]">
-                        {assignmentRange
-                          ? "No staff members available for this assignment date and time."
-                          : "Select a valid assignment date and time first."}
+                        Select a booking first to choose staff.
                       </p>
+                    ) : availableStaff.length === 0 ? (
+                      <p className="p-3 text-sm font-medium text-[#55564e]">
+                        No staff members currently available for this booking.
+                      </p>
+                    ) : (
+                      availableStaff.map((person) => {
+                        const id = String(person.id);
+                        const checked = selectedStaffIds.includes(id);
+
+                        return (
+                          <label
+                            key={person.id}
+                            className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${
+                              checked
+                                ? "border-[#d6ad00] bg-[#fff9df]"
+                                : "border-[#efeee8] hover:bg-[#fafaf6]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) =>
+                                setSelectedStaffIds((previous) =>
+                                  event.target.checked
+                                    ? [...previous, id]
+                                    : previous.filter((value) => value !== id)
+                                )
+                              }
+                              className="h-4 w-4 accent-[#d6ad00]"
+                            />
+
+                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fff2b8] text-sm font-bold text-[#8d6d00]">
+                              {person.name.slice(0, 1).toUpperCase()}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-bold">{person.name}</p>
+                              <p className="text-xs text-[#55564e]">
+                                {person.service || person.spec || "Security staff"}
+                              </p>
+                            </div>
+
+                            {checked && (
+                              <CheckCircle2 size={18} className="text-[#987500]" />
+                            )}
+                          </label>
+                        );
+                      })
                     )}
                   </div>
 
                   <div className="mt-2 flex justify-between">
                     <button
                       type="button"
+                      disabled={!assignmentForm.bookingId}
                       onClick={() =>
                         setSelectedStaffIds(
                           availableStaff.map((person) => String(person.id))
                         )
                       }
-                      className="text-xs font-bold text-[#987500]"
+                      className="text-xs font-bold text-[#987500] disabled:opacity-40"
                     >
                       Select all available
                     </button>
@@ -2238,185 +2348,6 @@ export default function AvailabilityPage() {
                       Clear selection
                     </button>
                   </div>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                    Booking
-                  </label>
-                  <select
-                    value={assignmentForm.bookingId}
-                    onChange={(event) =>
-                      setAssignmentForm((previous) => ({
-                        ...previous,
-                        bookingId: event.target.value,
-                      }))
-                    }
-                    className={inputClass}
-                  >
-                    <option value="">No booking linked</option>
-                    {bookings.map((booking) => (
-                      <option key={booking.id} value={booking.id}>
-                        {booking.customer || "Booking"} — {booking.service || "Event"}
-                        {booking.date ? ` (${formatDate(booking.date)})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="rounded-xl border border-[#e8dfb9] bg-[#fff9e3] p-4">
-                  <label className="flex cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={assignmentForm.oneDay}
-                      onChange={(event) =>
-                        setAssignmentForm((previous) => ({
-                          ...previous,
-                          oneDay: event.target.checked,
-                          endDate: event.target.checked
-                            ? previous.startDate
-                            : previous.endDate,
-                        }))
-                      }
-                      className="h-4 w-4 accent-[#d6ad00]"
-                    />
-                    <div>
-                      <p className="text-sm font-bold">One-day assignment</p>
-                      <p className="mt-1 text-xs text-[#55564e]">
-                        Turn this off to select a date range.
-                      </p>
-                    </div>
-                  </label>
-                </div>
-
-                <div className={`grid gap-3 ${assignmentForm.oneDay ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
-                  <div>
-                    <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                      {assignmentForm.oneDay ? "Assignment date *" : "Start date *"}
-                    </label>
-                    <input
-                      required
-                      type="date"
-                      value={assignmentForm.startDate}
-                      onChange={(event) =>
-                        setAssignmentForm((previous) => ({
-                          ...previous,
-                          startDate: event.target.value,
-                          endDate: previous.oneDay
-                            ? event.target.value
-                            : previous.endDate,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  {!assignmentForm.oneDay && (
-                    <div>
-                      <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                        End date *
-                      </label>
-                      <input
-                        required
-                        type="date"
-                        min={assignmentForm.startDate || undefined}
-                        value={assignmentForm.endDate}
-                        onChange={(event) =>
-                          setAssignmentForm((previous) => ({
-                            ...previous,
-                            endDate: event.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                      Start time *
-                    </label>
-                    <input
-                      required
-                      type="time"
-                      value={assignmentForm.startTime}
-                      onChange={(event) =>
-                        setAssignmentForm((previous) => ({
-                          ...previous,
-                          startTime: event.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                      End time *
-                    </label>
-                    <input
-                      required
-                      type="time"
-                      value={assignmentForm.endTime}
-                      onChange={(event) =>
-                        setAssignmentForm((previous) => ({
-                          ...previous,
-                          endTime: event.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-
-                {assignmentForm.startDate && (
-                  <div className="rounded-xl border border-[#e5e4dc] bg-white p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#55564e]">
-                      Assignment preview
-                    </p>
-
-                    <div className="mt-3 flex items-center gap-3">
-                      <div className="rounded-xl bg-[#fff2b8] p-3 text-[#987500]">
-                        <CalendarCheck size={21} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold">
-                          {formatDate(`${assignmentForm.startDate}T00:00:00`)}
-                          {!assignmentForm.oneDay && assignmentForm.endDate
-                            ? ` – ${formatDate(`${assignmentForm.endDate}T00:00:00`)}`
-                            : ""}
-                        </p>
-                        <p className="mt-1 text-xs font-medium text-[#55564e]">
-                          {assignmentForm.startTime} – {assignmentForm.endTime}
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="mt-3 text-xs font-bold text-[#987500]">
-                      {assignmentForm.oneDay
-                        ? "ONE DAY ASSIGNMENT"
-                        : "DATE-RANGE ASSIGNMENT"}
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#45463e]">
-                    Event location
-                  </label>
-                  <input
-                    value={assignmentForm.location}
-                    onChange={(event) =>
-                      setAssignmentForm((previous) => ({
-                        ...previous,
-                        location: event.target.value,
-                      }))
-                    }
-                    placeholder="Enter event location"
-                    className={inputClass}
-                  />
                 </div>
 
                 <div>
@@ -2440,7 +2371,10 @@ export default function AvailabilityPage() {
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowAssignmentModal(false)}
+                    onClick={() => {
+                      setShowAssignmentModal(false);
+                      setSelectedStaffIds([]);
+                    }}
                     className={`${buttonSecondary} flex-1`}
                   >
                     Cancel
@@ -2448,7 +2382,11 @@ export default function AvailabilityPage() {
 
                   <button
                     type="submit"
-                    disabled={submitting || selectedStaffIds.length === 0}
+                    disabled={
+                      submitting ||
+                      !assignmentForm.bookingId ||
+                      selectedStaffIds.length === 0
+                    }
                     className={`${buttonPrimary} flex-1`}
                   >
                     {submitting

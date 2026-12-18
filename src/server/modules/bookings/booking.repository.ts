@@ -1,5 +1,12 @@
-import { type Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { BookingModelValue, BookingStatusValue } from "@/lib/booking-constants";
+import {
+  InvalidBookingIntervalError,
+  formatIstDateTime,
+  intervalsOverlap,
+  parseBookingEventInterval,
+  type ParsedBookingInterval,
+} from "@/lib/booking-interval";
 import { prisma } from "@/server/db/prisma";
 import { validationError } from "@/server/lib/errors";
 import type { AdminBookingQuotationSnapshot } from "@/types/booking-api";
@@ -95,7 +102,29 @@ const ADMIN_BOOKING_DETAIL_SELECT = {
     select: { id: true, staffNameSnapshot: true, consultancyPriceSnapshot: true },
   },
   packageSelections: {
-    select: { id: true, packageNameSnapshot: true, quantity: true, unitPriceInrSnapshot: true },
+    select: {
+      id: true,
+      packageNameSnapshot: true,
+      quantity: true,
+      unitPriceInrSnapshot: true,
+      package: {
+        select: {
+          includedStaff: {
+            where: { staffProfile: { isActive: true } },
+            select: {
+              staffProfile: {
+                select: {
+                  id: true,
+                  code: true,
+                  displayName: true,
+                  serviceCategory: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   statusHistory: {
     orderBy: { createdAt: "asc" as const },
@@ -120,6 +149,98 @@ function isIdempotencyKeyViolation(error: unknown): boolean {
   return code === "P2002" && JSON.stringify(meta?.target ?? "").includes("idempotencyKey");
 }
 
+function isPgAssignmentConflict(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as Error & { code?: string }).code;
+  const msg = error.message || "";
+  return code === "23P01" || code === "23505" || msg.includes("23P01") || msg.includes("BookingAssignment_no_overlap_excl");
+}
+
+function parseIntervalOrThrow(booking: {
+  eventDate: Date;
+  endDate: Date | null;
+  startTime: string;
+  durationLabel: string;
+}): ParsedBookingInterval {
+  try {
+    return parseBookingEventInterval(booking);
+  } catch (err) {
+    if (err instanceof InvalidBookingIntervalError) {
+      throw validationError({ durationLabel: err.message });
+    }
+    throw err;
+  }
+}
+
+async function findUnavailableStaffIdsForInterval(
+  db: Pick<Prisma.TransactionClient, "staffUnavailability" | "bookingAssignment">,
+  staffIds: string[],
+  interval: ParsedBookingInterval,
+  excludeBookingId?: string,
+): Promise<Map<string, string>> {
+  const conflicts = new Map<string, string>();
+  if (staffIds.length === 0) return conflicts;
+
+  const [unavailabilities, activeAssignments] = await Promise.all([
+    db.staffUnavailability.findMany({
+      where: {
+        staffProfileId: { in: staffIds },
+        isActive: true,
+        startAt: { lt: interval.endAt },
+        endAt: { gt: interval.startAt },
+      },
+      select: { staffProfileId: true, startAt: true, endAt: true, reason: true },
+    }),
+    db.bookingAssignment.findMany({
+      where: {
+        staffProfileId: { in: staffIds },
+        status: "ACTIVE",
+        ...(excludeBookingId ? { bookingId: { not: excludeBookingId } } : {}),
+        booking: { status: { in: ["CONFIRMED", "STAFF_ASSIGNED"] } },
+      },
+      select: {
+        staffProfileId: true,
+        eventStartAt: true,
+        eventEndAt: true,
+        booking: {
+          select: {
+            referenceNumber: true,
+            eventDate: true,
+            endDate: true,
+            startTime: true,
+            durationLabel: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  for (const unavail of unavailabilities) {
+    if (!conflicts.has(unavail.staffProfileId)) {
+      conflicts.set(
+        unavail.staffProfileId,
+        `Unavailable (${formatIstDateTime(unavail.startAt)} – ${formatIstDateTime(unavail.endAt)})${unavail.reason ? `: ${unavail.reason}` : "."}`,
+      );
+    }
+  }
+
+  for (const other of activeAssignments) {
+    if (conflicts.has(other.staffProfileId)) continue;
+    const otherInterval =
+      other.eventStartAt && other.eventEndAt
+        ? { startAt: other.eventStartAt, endAt: other.eventEndAt }
+        : parseBookingEventInterval(other.booking);
+    if (intervalsOverlap(interval.startAt, interval.endAt, otherInterval.startAt, otherInterval.endAt)) {
+      conflicts.set(
+        other.staffProfileId,
+        `Already assigned to ${other.booking.referenceNumber} (${formatIstDateTime(otherInterval.startAt)} – ${formatIstDateTime(otherInterval.endAt)}).`,
+      );
+    }
+  }
+
+  return conflicts;
+}
+
 export const bookingRepository = {
   async getCatalog(filters: CatalogFilterQuery = {}) {
     const staffWhere: Prisma.StaffProfileWhereInput = {
@@ -139,6 +260,16 @@ export const bookingRepository = {
         ...(filters.minWeight !== undefined ? { gte: filters.minWeight } : {}),
         ...(filters.maxWeight !== undefined ? { lte: filters.maxWeight } : {}),
       };
+    }
+
+    let requestedInterval: ParsedBookingInterval | null = null;
+    if (filters.eventDate && filters.startTime && filters.duration) {
+      requestedInterval = parseIntervalOrThrow({
+        eventDate: new Date(`${filters.eventDate}T00:00:00.000Z`),
+        endDate: filters.endDate ? new Date(`${filters.endDate}T00:00:00.000Z`) : null,
+        startTime: filters.startTime,
+        durationLabel: filters.duration,
+      });
     }
 
     const [services, staff, packages] = await prisma.$transaction([
@@ -202,9 +333,19 @@ export const bookingRepository = {
       }),
     ]);
 
+    let availableStaff = staff;
+    if (requestedInterval && staff.length > 0) {
+      const conflicts = await findUnavailableStaffIdsForInterval(
+        prisma,
+        staff.map((st) => st.id),
+        requestedInterval,
+      );
+      availableStaff = staff.filter((st) => !conflicts.has(st.id));
+    }
+
     return {
       services,
-      staff: staff.map((st) => ({
+      staff: availableStaff.map((st) => ({
         id: st.id,
         code: st.code,
         displayName: st.displayName,
@@ -273,6 +414,24 @@ export const bookingRepository = {
               selectedStaffIds: "One or more selected staff members are invalid or unavailable.",
             });
           }
+
+          const bookingInterval = parseIntervalOrThrow({
+            eventDate: record.eventDate,
+            endDate: record.endDate,
+            startTime: record.startTime,
+            durationLabel: record.durationLabel,
+          });
+          const conflicts = await findUnavailableStaffIdsForInterval(
+            tx,
+            staffRows.map((s) => s.id),
+            bookingInterval,
+          );
+          if (conflicts.size > 0) {
+            throw validationError({
+              selectedStaffIds:
+                "One or more selected bouncers are no longer available for the chosen date and time. Please select another bouncer.",
+            });
+          }
         }
 
         // 3. Validate package selections.
@@ -292,6 +451,21 @@ export const bookingRepository = {
 
         const packageById = new Map(packageRows.map((p) => [p.id, p]));
 
+        // Compute authoritative initial quotation without assuming missing consultancy prices are zero.
+        let initialQuotedAmountInr: number | null = null;
+        if (record.bookingModel === "PACKAGE" && record.selectedPackages.length > 0) {
+          initialQuotedAmountInr = record.selectedPackages.reduce(
+            (sum, sel) => sum + packageById.get(sel.packageId)!.priceInr * sel.quantity,
+            0,
+          );
+        } else if (
+          staffRows.length > 0 &&
+          staffRows.length === record.staffCount &&
+          staffRows.every((st) => st.consultancyPriceInr !== null)
+        ) {
+          initialQuotedAmountInr = staffRows.reduce((sum, st) => sum + (st.consultancyPriceInr ?? 0), 0);
+        }
+
         // 4. Generate atomic, concurrency-safe reference number.
         const seqRows = await tx.$queryRaw<{ n: string }[]>`
           SELECT nextval('booking_reference_seq')::text AS n
@@ -304,6 +478,7 @@ export const bookingRepository = {
             referenceNumber,
             bookingModel: record.bookingModel,
             status: "PENDING",
+            quotedAmountInr: initialQuotedAmountInr,
             fullName: record.fullName,
             countryIso: record.countryIso,
             countryCallingCode: record.countryCallingCode,
@@ -499,39 +674,143 @@ export const bookingRepository = {
     note?: string;
     changedBy: string;
   }) {
-    return prisma.$transaction(async (tx) => {
-      const current = await tx.booking.findUnique({
-        where: { id: params.id },
-        select: { id: true, status: true },
-      });
-      if (!current) return null;
-
-      if (current.status === params.toStatus) {
-        throw validationError({ status: "Booking is already in that status." });
-      }
-      if (!isValidBookingStatusTransition(current.status, params.toStatus)) {
-        throw validationError({
-          status: `Cannot transition booking from ${current.status} to ${params.toStatus}.`,
-        });
-      }
-
-      return tx.booking.update({
-        where: { id: params.id },
-        data: {
-          status: params.toStatus,
-          statusUpdatedAt: new Date(),
-          statusHistory: {
-            create: {
-              fromStatus: current.status,
-              toStatus: params.toStatus,
-              note: params.note ?? null,
-              changedBy: params.changedBy,
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const current = await tx.booking.findUnique({
+          where: { id: params.id },
+          select: {
+            id: true,
+            status: true,
+            bookingModel: true,
+            eventDate: true,
+            endDate: true,
+            startTime: true,
+            durationLabel: true,
+            staffSelections: { select: { staffProfileId: true } },
+            packageSelections: {
+              select: {
+                package: {
+                  select: {
+                    includedStaff: {
+                      select: { staffProfileId: true },
+                    },
+                  },
+                },
+              },
+            },
+            assignments: {
+              where: { status: "ACTIVE" },
+              select: { staffProfileId: true },
             },
           },
-        },
-        select: ADMIN_BOOKING_DETAIL_SELECT,
+        });
+        if (!current) return null;
+
+        if (current.status === params.toStatus) {
+          throw validationError({ status: "Booking is already in that status." });
+        }
+        if (!isValidBookingStatusTransition(current.status, params.toStatus)) {
+          throw validationError({
+            status: `Cannot transition booking from ${current.status} to ${params.toStatus}.`,
+          });
+        }
+
+        if (params.toStatus === "CONFIRMED") {
+          const alreadyActiveIds = new Set(current.assignments.map((a) => a.staffProfileId));
+          const targetIds =
+            current.bookingModel === "CONSULTANCY"
+              ? current.staffSelections.map((s) => s.staffProfileId)
+              : current.packageSelections.flatMap((ps) =>
+                  ps.package.includedStaff.map((link) => link.staffProfileId),
+                );
+          const toAssignIds = [...new Set(targetIds)]
+            .filter((id) => !alreadyActiveIds.has(id))
+            .sort();
+
+          if (toAssignIds.length > 0) {
+            const interval = parseIntervalOrThrow(current);
+
+            await tx.$queryRaw(
+              Prisma.sql`SELECT "id" FROM "StaffProfile" WHERE "id" IN (${Prisma.join(
+                toAssignIds.map((id) => Prisma.sql`${id}::uuid`),
+              )}) ORDER BY "id" FOR UPDATE`,
+            );
+
+            const staffRows = await tx.staffProfile.findMany({
+              where: { id: { in: toAssignIds } },
+              select: { id: true, displayName: true, isActive: true },
+            });
+            if (staffRows.length !== toAssignIds.length) {
+              throw validationError({
+                status: "One or more selected bouncers no longer exist and cannot be assigned.",
+              });
+            }
+            for (const st of staffRows) {
+              if (!st.isActive) {
+                throw validationError({
+                  status: `${st.displayName} is inactive and cannot be assigned on confirmation.`,
+                });
+              }
+            }
+
+            const conflicts = await findUnavailableStaffIdsForInterval(
+              tx,
+              toAssignIds,
+              interval,
+              params.id,
+            );
+            if (conflicts.size > 0) {
+              const firstConflict = staffRows
+                .filter((st) => conflicts.has(st.id))
+                .map((st) => `${st.displayName}: ${conflicts.get(st.id)}`)
+                .join(" ");
+              throw validationError({
+                status: firstConflict || "One or more bouncers are unavailable for this booking interval.",
+              });
+            }
+
+            await tx.bookingAssignment.createMany({
+              data: toAssignIds.map((staffProfileId) => ({
+                bookingId: params.id,
+                staffProfileId,
+                status: "ACTIVE",
+                eventStartAt: interval.startAt,
+                eventEndAt: interval.endAt,
+                assignedBy: params.changedBy,
+                notes:
+                  current.bookingModel === "PACKAGE"
+                    ? "Auto-assigned package staff on confirmation"
+                    : "Auto-assigned customer-selected staff on confirmation",
+              })),
+            });
+          }
+        }
+
+        return tx.booking.update({
+          where: { id: params.id },
+          data: {
+            status: params.toStatus,
+            statusUpdatedAt: new Date(),
+            statusHistory: {
+              create: {
+                fromStatus: current.status,
+                toStatus: params.toStatus,
+                note: params.note ?? null,
+                changedBy: params.changedBy,
+              },
+            },
+          },
+          select: ADMIN_BOOKING_DETAIL_SELECT,
+        });
       });
-    });
+    } catch (error) {
+      if (isPgAssignmentConflict(error)) {
+        throw validationError({
+          status: "One or more bouncers conflict with another active booking for this time interval.",
+        });
+      }
+      throw error;
+    }
   },
 
   async updateQuotationForAdmin(params: {

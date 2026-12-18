@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Staff } from "@/types";
 import { inr } from "@/utils/format";
  
-export default function StaffCard({
+export default function TeamStaffCard({
   s,
   onView,
 }: {

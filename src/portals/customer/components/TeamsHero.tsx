@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import "./TeamHero.css";
+import "./TeamsHero.css";
 
 const services = [
   {

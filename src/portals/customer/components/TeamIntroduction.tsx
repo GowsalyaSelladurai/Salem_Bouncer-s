@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const teamMembers = [
   {
@@ -9,94 +9,154 @@ const teamMembers = [
     number: "01",
     name: "Team Member 01",
     role: "Head of Security",
-    description: "Leading our team with discipline, responsibility and professional security experience.",
+    image: "https://gauravsecurity.com/img/croud.png",
+    description:
+      "Leading our team with discipline, responsibility and professional security experience. Dedicated to maintaining high standards of safety and protection.",
+    experience: "Leadership & Security Management",
   },
   {
     id: 2,
     number: "02",
     name: "Team Member 02",
     role: "VIP Protection",
-    description: "Dedicated to professional personal protection and VIP security services.",
+    image: "https://activespartans.com/images/bouncer.png",
+    description:
+      "Dedicated to professional personal protection and VIP security services. Focused on privacy, awareness and dependable protection.",
+    experience: "VIP & Personal Protection",
   },
   {
     id: 3,
     number: "03",
     name: "Team Member 03",
     role: "Elite Bouncer",
-    description: "Providing dependable security with strength, awareness and discipline.",
+    image: "https://bouncerprotectionforce.odoo.com/web/image/563-d0d88dd4/ChatGPT%20Image%20Aug%2012%2C%202025%2C%2004_20_31%20PM.webp",
+    description:
+      "Providing dependable security with strength, alertness and discipline. Ready to handle challenging assignments professionally.",
+    experience: "Venue & Entry Security",
   },
   {
     id: 4,
     number: "04",
     name: "Team Member 04",
     role: "Event Security",
-    description: "Maintaining a safe and organised environment at every event.",
+    image: "https://static.wixstatic.com/media/ffc353_4cedca3f2b1348feb37f1fe5df5e85ed~mv2.webp/v1/fill/w_740%2Ch_530%2Cal_c%2Cq_85%2Cenc_avif%2Cquality_auto/Entertainment%20%26%20Art%20Security%20Security%20Guard.webp",
+    description:
+      "Maintaining a safe and organised environment at events. Supporting event organisers and guests with professional security assistance.",
+    experience: "Event & Venue Security",
   },
   {
     id: 5,
     number: "05",
     name: "Team Member 05",
     role: "Lady Bouncer",
-    description: "Professional security support with confidence and care.",
+    image: "https://assets.st-note.com/production/uploads/images/213417502/d03b4b0d20eb78defaafb69f0bb2a03d.png",
+    description:
+      "Providing professional female security support with confidence, awareness and care. Helping create a safe and comfortable environment for guests.",
+    experience: "Female Security Services",
   },
   {
     id: 6,
     number: "06",
     name: "Team Member 06",
     role: "Personal Security",
-    description: "Focused on individual safety, privacy and professional protection.",
+    image: "https://backend.home-staff.org/attachments/867/ojtueR23AQMc873A5wFZrfrrf.png",
+    description:
+      "Focused on individual safety, privacy and professional protection. Providing attentive support for personal security assignments.",
+    experience: "Personal Protection",
   },
   {
     id: 7,
     number: "07",
     name: "Team Member 07",
     role: "Crowd Management",
-    description: "Helping events remain organised, controlled and secure.",
+    image: "https://westbengalsecurityservice.com/_next/image?q=75&url=%2F_next%2Fstatic%2Fmedia%2Fbodyguard.a0661b05.png&w=3840",
+    description:
+      "Helping events remain organised, controlled and secure. Supporting safe movement and crowd coordination.",
+    experience: "Crowd & Event Management",
   },
   {
     id: 8,
     number: "08",
     name: "Team Member 08",
     role: "Security Officer",
-    description: "Committed to alertness, teamwork and reliable security service.",
+    image: "https://www.campseg.com/img/latest-project/seguranca_eletronica.jpg",
+    description:
+      "Committed to alertness, teamwork and reliable security service. Focused on professional conduct and safety procedures.",
+    experience: "Security Operations",
   },
   {
     id: 9,
     number: "09",
     name: "Team Member 09",
     role: "Event Protection",
-    description: "Supporting safe and smooth event experiences for every guest.",
+    image: "https://assets.castingprod.com/generated-images/43600988-122a-42b2-968a-4ad176a9e577.png",
+    description:
+      "Supporting safe and smooth event experiences for every guest. Working with the event team to maintain a secure environment.",
+    experience: "Event Protection",
   },
   {
     id: 10,
     number: "10",
     name: "Team Member 10",
     role: "Elite Security",
-    description: "Bringing professionalism, discipline and dedication to every assignment.",
+    image: "https://vigilanttiger.com/content/uploads/2019/09/security-stillframe.jpg",
+    description:
+      "Bringing professionalism, discipline and dedication to every assignment. Committed to dependable security and teamwork.",
+    experience: "Professional Security Services",
   },
 ];
 
+type TeamMember = (typeof teamMembers)[number];
+
 export default function TeamIntroduction() {
-  const [flippedId, setFlippedId] = useState<number | null>(null);
+  const [selectedMember, setSelectedMember] =
+    useState<TeamMember | null>(null);
+
   const [paused, setPaused] = useState(false);
   const [reverse, setReverse] = useState(false);
 
-  const toggleFlip = (id: number) => {
-    setFlippedId((current) => (current === id ? null : id));
+  // Close popup using Escape key and prevent background scrolling.
+  useEffect(() => {
+    if (!selectedMember) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedMember(null);
+      }
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+      document.body.style.overflow = "";
+    };
+  }, [selectedMember]);
+
+  const openProfile = (member: TeamMember) => {
+    setSelectedMember(member);
+    setPaused(true);
+  };
+
+  const closeProfile = () => {
+    setSelectedMember(null);
+    setPaused(false);
   };
 
   return (
     <section
       id="team-introduction"
-      className="team-intro-section relative overflow-hidden"
+      className="team-intro-section"
     >
-      {/* Background lighting */}
+      {/* BACKGROUND GLOW */}
       <div className="team-glow team-glow-one" />
       <div className="team-glow team-glow-two" />
 
-      <div className="relative z-10 mx-auto w-full">
-        {/* Heading */}
-        <div className="team-intro-heading text-center">
+      <div className="team-intro-container">
+
+        {/* SECTION HEADING */}
+        <div className="team-intro-heading">
           <span className="team-eyebrow">
             STRENGTH · DISCIPLINE · TEAMWORK
           </span>
@@ -112,31 +172,27 @@ export default function TeamIntroduction() {
           <div className="team-heading-line" />
         </div>
 
-        {/* Carousel */}
+        {/* TEAM CAROUSEL */}
         <div className="team-carousel-shell">
           <div
-            className={`team-marquee ${paused ? "is-paused" : ""} ${
-              reverse ? "is-reversed" : ""
-            }`}
+            className={`team-marquee ${
+              paused ? "is-paused" : ""
+            } ${reverse ? "is-reversed" : ""}`}
           >
             <div className="team-track">
-              {/* Original 10 cards */}
+
+              {/* ORIGINAL CARDS */}
               <div className="team-card-group">
                 {teamMembers.map((member) => (
                   <button
                     key={member.id}
                     type="button"
-                    className="team-card"
-                    onClick={() => toggleFlip(member.id)}
-                    aria-label={`Flip ${member.name} profile`}
-                    aria-pressed={flippedId === member.id}
+                    className="team-card team-card-button"
+                    onClick={() => openProfile(member)}
+                    aria-label={`View ${member.name} profile`}
                   >
-                    <div
-                      className={`team-card-inner ${
-                        flippedId === member.id ? "is-flipped" : ""
-                      }`}
-                    >
-                      {/* Front */}
+                    <div className="team-card-inner">
+
                       <div className="team-card-face team-card-front">
                         <div className="team-card-border" />
                         <div className="team-card-shine" />
@@ -145,42 +201,34 @@ export default function TeamIntroduction() {
                           {member.number}
                         </span>
 
+                        {/* PROFILE IMAGE */}
                         <div className="team-card-image">
-                          <span>{member.number}</span>
-                          <small>TEAM PORTRAIT</small>
+                          <img
+                            src={member.image}
+                            alt={`${member.role} profile`}
+                            loading="lazy"
+                          />
+
+                          <div className="team-image-overlay" />
+
+                          <span className="team-image-caption">
+                            {member.role}
+                          </span>
                         </div>
 
+                        {/* PROFILE INFORMATION */}
                         <div className="team-card-info">
                           <span className="team-card-label">
                             SALEM BOUNCERS
                           </span>
+
                           <h3>{member.name}</h3>
+
                           <p>{member.role}</p>
                         </div>
 
                         <span className="team-card-hint">
-                          CLICK TO EXPLORE ↗
-                        </span>
-                      </div>
-
-                      {/* Back */}
-                      <div className="team-card-face team-card-back">
-                        <div className="team-card-border" />
-                        <span className="team-card-number">
-                          {member.number}
-                        </span>
-
-                        <div className="team-back-content">
-                          <span>MEET THE PROFESSIONAL</span>
-                          <h3>{member.name}</h3>
-                          <div className="team-back-line" />
-                          <h4>{member.role}</h4>
-                          <p>{member.description}</p>
-                          <small>STRENGTH · DISCIPLINE · TRUST</small>
-                        </div>
-
-                        <span className="team-card-hint">
-                          CLICK TO RETURN ↗
+                          VIEW PROFILE <span>↗</span>
                         </span>
                       </div>
                     </div>
@@ -188,10 +236,16 @@ export default function TeamIntroduction() {
                 ))}
               </div>
 
-              {/* Duplicate group for seamless looping */}
-              <div className="team-card-group" aria-hidden="true">
+              {/* DUPLICATE CARDS FOR INFINITE CAROUSEL */}
+              <div
+                className="team-card-group"
+                aria-hidden="true"
+              >
                 {teamMembers.map((member) => (
-                  <div key={`duplicate-${member.id}`} className="team-card">
+                  <div
+                    key={`duplicate-${member.id}`}
+                    className="team-card"
+                  >
                     <div className="team-card-inner">
                       <div className="team-card-face team-card-front">
                         <div className="team-card-border" />
@@ -202,15 +256,26 @@ export default function TeamIntroduction() {
                         </span>
 
                         <div className="team-card-image">
-                          <span>{member.number}</span>
-                          <small>TEAM PORTRAIT</small>
+                          <img
+                            src={member.image}
+                            alt=""
+                            loading="lazy"
+                          />
+
+                          <div className="team-image-overlay" />
+
+                          <span className="team-image-caption">
+                            {member.role}
+                          </span>
                         </div>
 
                         <div className="team-card-info">
                           <span className="team-card-label">
                             SALEM BOUNCERS
                           </span>
+
                           <h3>{member.name}</h3>
+
                           <p>{member.role}</p>
                         </div>
 
@@ -222,19 +287,20 @@ export default function TeamIntroduction() {
                   </div>
                 ))}
               </div>
+
             </div>
           </div>
         </div>
 
-        {/* Carousel controls */}
+        {/* CAROUSEL CONTROLS */}
         <div className="team-carousel-controls">
+
           <button
             type="button"
             onClick={() => setReverse((current) => !current)}
-            aria-label="Change carousel direction"
           >
             <span className="team-arrow">←</span>
-            <span>REVERSE</span>
+            REVERSE
           </button>
 
           <button
@@ -248,34 +314,143 @@ export default function TeamIntroduction() {
           <button
             type="button"
             onClick={() => setReverse((current) => !current)}
-            aria-label="Move carousel left"
           >
-            <span>NEXT</span>
+            NEXT
             <span className="team-arrow">→</span>
           </button>
+
         </div>
       </div>
 
+      {/* =====================================
+          TEAM MEMBER PROFILE POPUP MODAL
+      ===================================== */}
+      {selectedMember && (
+        <div
+          className="team-modal-overlay"
+          onClick={closeProfile}
+        >
+          <div
+            className="team-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="team-modal-name"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {/* CLOSE BUTTON */}
+            <button
+              type="button"
+              className="team-modal-close"
+              onClick={closeProfile}
+              aria-label="Close profile"
+            >
+              ×
+            </button>
+
+            {/* LEFT: PROFILE IMAGE */}
+            <div className="team-modal-image">
+              <img
+                src={selectedMember.image}
+                alt={`${selectedMember.name} - ${selectedMember.role}`}
+              />
+
+              <div className="team-modal-image-overlay" />
+
+              <span className="team-modal-image-number">
+                {selectedMember.number}
+              </span>
+
+              <span className="team-modal-image-caption">
+                SALEM BOUNCERS
+              </span>
+            </div>
+
+            {/* RIGHT: PROFILE DETAILS */}
+            <div className="team-modal-content">
+
+              <span className="team-modal-label">
+                OUR PROFESSIONAL TEAM
+              </span>
+
+              <h2 id="team-modal-name">
+                {selectedMember.name}
+              </h2>
+
+              <h3>{selectedMember.role}</h3>
+
+              <div className="team-modal-line" />
+
+              <p className="team-modal-description">
+                {selectedMember.description}
+              </p>
+
+              <div className="team-modal-experience">
+                <span>AREA OF EXPERTISE</span>
+                <strong>{selectedMember.experience}</strong>
+              </div>
+
+              <div className="team-modal-footer">
+                <span>
+                  STRENGTH · DISCIPLINE · TRUST
+                </span>
+
+                <span>
+                  PROFILE {selectedMember.number}
+                </span>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================
+          COMPONENT CSS
+      ===================================== */}
       <style jsx>{`
+
+        /* MAIN SECTION */
+
         .team-intro-section {
-          background:
-            radial-gradient(ellipse at 50% 48%, #29251b 0%, transparent 48%),
-            linear-gradient(135deg, #111111 0%, #202020 48%, #111111 100%);
-          padding: 42px 0 34px;
-          color: #faf9f6;
+          position: relative;
           isolation: isolate;
+          width: 100%;
+          padding: 55px 0 40px;
+          overflow: hidden;
+          color: #faf9f6;
+
+          background:
+            radial-gradient(
+              ellipse at 50% 48%,
+              #29251b 0%,
+              transparent 48%
+            ),
+            linear-gradient(
+              135deg,
+              #111111 0%,
+              #202020 48%,
+              #111111 100%
+            );
         }
+
+        .team-intro-container {
+          position: relative;
+          z-index: 2;
+          width: 100%;
+        }
+
+        /* BACKGROUND GLOW */
 
         .team-glow {
           position: absolute;
+          z-index: -1;
           width: 380px;
           height: 380px;
           border-radius: 50%;
-          filter: blur(100px);
-          pointer-events: none;
-          opacity: 0.13;
-          z-index: -1;
           background: #e6b325;
+          filter: blur(100px);
+          opacity: 0.13;
+          pointer-events: none;
         }
 
         .team-glow-one {
@@ -288,9 +463,12 @@ export default function TeamIntroduction() {
           bottom: 0;
         }
 
+        /* HEADING */
+
         .team-intro-heading {
           padding: 0 20px;
-          margin-bottom: 26px;
+          margin-bottom: 30px;
+          text-align: center;
         }
 
         .team-eyebrow {
@@ -313,7 +491,7 @@ export default function TeamIntroduction() {
         }
 
         .team-intro-heading p {
-          margin-top: 9px;
+          margin-top: 10px;
           color: #bdbdbd;
           font-size: 13px;
           letter-spacing: 0.5px;
@@ -322,15 +500,21 @@ export default function TeamIntroduction() {
         .team-heading-line {
           width: 65px;
           height: 2px;
-          margin: 17px auto 0;
-          background: linear-gradient(90deg, transparent, #e6b325, transparent);
+          margin: 18px auto 0;
+          background: linear-gradient(
+            90deg,
+            transparent,
+            #e6b325,
+            transparent
+          );
         }
+
+        /* CAROUSEL */
 
         .team-carousel-shell {
           width: 100%;
           overflow: hidden;
-          padding: 8px 0 18px;
-          perspective: 1200px;
+          padding: 10px 0 20px;
         }
 
         .team-marquee {
@@ -361,6 +545,8 @@ export default function TeamIntroduction() {
           gap: 22px;
         }
 
+        /* INDIVIDUAL CARD */
+
         .team-card {
           position: relative;
           display: block;
@@ -372,8 +558,10 @@ export default function TeamIntroduction() {
           border-radius: 17px;
           background: transparent;
           text-align: left;
+        }
+
+        .team-card-button {
           cursor: pointer;
-          perspective: 1200px;
           -webkit-tap-highlight-color: transparent;
         }
 
@@ -381,13 +569,6 @@ export default function TeamIntroduction() {
           position: relative;
           width: 100%;
           height: 100%;
-          border-radius: 17px;
-          transform-style: preserve-3d;
-          transition: transform 850ms cubic-bezier(0.2, 0.75, 0.2, 1);
-        }
-
-        .team-card-inner.is-flipped {
-          transform: rotateY(180deg);
         }
 
         .team-card-face {
@@ -396,21 +577,28 @@ export default function TeamIntroduction() {
           overflow: hidden;
           border: 1px solid rgba(230, 179, 37, 0.8);
           border-radius: 17px;
-          backface-visibility: hidden;
-          -webkit-backface-visibility: hidden;
+
+          background:
+            linear-gradient(
+              145deg,
+              rgba(255, 255, 255, 0.12),
+              transparent 35%
+            ),
+            linear-gradient(
+              160deg,
+              #393939,
+              #171717 70%,
+              #252016
+            );
+
           box-shadow:
             0 12px 35px rgba(0, 0, 0, 0.4),
             inset 0 0 22px rgba(230, 179, 37, 0.07);
         }
 
-        .team-card-front {
-          background:
-            linear-gradient(145deg, rgba(255, 255, 255, 0.12), transparent 35%),
-            linear-gradient(160deg, #393939, #171717 70%, #252016);
-        }
-
         .team-card-border {
           position: absolute;
+          z-index: 5;
           inset: 7px;
           border: 1px solid rgba(230, 179, 37, 0.3);
           border-radius: 12px;
@@ -419,68 +607,118 @@ export default function TeamIntroduction() {
 
         .team-card-shine {
           position: absolute;
+          z-index: 4;
           top: -30%;
           left: -90%;
           width: 65%;
           height: 160%;
           transform: rotate(22deg);
+
           background: linear-gradient(
             90deg,
             transparent,
             rgba(255, 255, 255, 0.22),
             transparent
           );
+
           transition: left 900ms ease;
           pointer-events: none;
         }
 
-        .team-card:hover .team-card-shine {
+        .team-card-button:hover .team-card-shine {
           left: 140%;
+        }
+
+        .team-card-button:hover .team-card-face {
+          border-color: #e6b325;
+          box-shadow:
+            0 0 25px rgba(230, 179, 37, 0.2),
+            0 15px 35px rgba(0, 0, 0, 0.5);
         }
 
         .team-card-number {
           position: absolute;
+          z-index: 6;
           top: 19px;
           left: 19px;
-          z-index: 2;
           color: #e6b325;
           font-size: 18px;
           font-weight: 800;
           letter-spacing: 2px;
         }
 
+        /* CARD PROFILE PHOTO */
+
         .team-card-image {
           position: absolute;
-          inset: 54px 14px 125px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border: 1px solid rgba(230, 179, 37, 0.25);
+          inset: 54px 14px 164px;
+          overflow: hidden;
+          border: 1px solid rgba(230, 179, 37, 0.35);
           border-radius: 10px;
+
           background:
-            radial-gradient(circle at 50% 35%, #555044, transparent 55%),
+            radial-gradient(
+              circle at 50% 35%,
+              #555044,
+              transparent 55%
+            ),
             linear-gradient(145deg, #303030, #141414);
         }
 
-        .team-card-image span {
-          color: rgba(230, 179, 37, 0.65);
-          font-size: 64px;
-          font-weight: 900;
+        .team-card-image img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+          transition: transform 700ms ease;
         }
 
-        .team-card-image small {
-          margin-top: 5px;
-          color: #b9b2a0;
-          font-size: 9px;
-          letter-spacing: 3px;
+        .team-card-button:hover .team-card-image img {
+          transform: scale(1.04);
         }
+
+        .team-image-overlay {
+          position: absolute;
+          inset: 0;
+
+          background: linear-gradient(
+            to top,
+            rgba(0, 0, 0, 0.82),
+            rgba(0, 0, 0, 0.02) 70%
+          );
+        }
+
+        .team-image-caption {
+          position: absolute;
+          right: 12px;
+          bottom: 12px;
+          left: 12px;
+          color: #f5d77d;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+          text-align: center;
+        }
+
+        /* CARD INFORMATION */
 
         .team-card-info {
           position: absolute;
           right: 18px;
-          bottom: 55px;
+          bottom: 52px;
           left: 18px;
+          z-index: 6;
+
+          min-height: 78px;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+
+          padding: 8px 0;
+          border-top: 1px solid rgba(230, 179, 37, 0.35);
+          text-align: left;
         }
 
         .team-card-label {
@@ -491,87 +729,41 @@ export default function TeamIntroduction() {
         }
 
         .team-card-info h3 {
-          margin-top: 8px;
+          margin-top: 6px;
           color: #faf9f6;
-          font-size: 20px;
+          font-size: 19px;
           font-weight: 800;
           line-height: 1.2;
+          overflow-wrap: anywhere;
         }
 
         .team-card-info p {
-          margin-top: 7px;
+          margin-top: 5px;
           color: #d2bd80;
-          font-size: 12px;
-          letter-spacing: 1px;
+          font-size: 11px;
+          line-height: 1.35;
+          letter-spacing: 0.8px;
         }
 
         .team-card-hint {
           position: absolute;
+          z-index: 6;
           right: 18px;
           bottom: 19px;
           left: 18px;
+
           color: #b6a26c;
           font-size: 9px;
           font-weight: 700;
           letter-spacing: 1.5px;
         }
 
-        .team-card-back {
-          transform: rotateY(180deg);
-          background:
-            radial-gradient(circle at 50% 20%, rgba(230, 179, 37, 0.18), transparent 42%),
-            linear-gradient(145deg, #303030, #111111);
-        }
-
-        .team-back-content {
-          position: absolute;
-          top: 50%;
-          left: 23px;
-          right: 23px;
-          transform: translateY(-50%);
-          text-align: center;
-        }
-
-        .team-back-content > span {
-          color: #e6b325;
-          font-size: 9px;
-          letter-spacing: 2px;
-        }
-
-        .team-back-content h3 {
-          margin-top: 17px;
-          color: #faf9f6;
-          font-size: 23px;
-          font-weight: 800;
-        }
-
-        .team-back-line {
-          width: 45px;
-          height: 2px;
-          margin: 16px auto;
-          background: #e6b325;
-        }
-
-        .team-back-content h4 {
+        .team-card-hint span {
           color: #e6b325;
           font-size: 13px;
-          letter-spacing: 1px;
         }
 
-        .team-back-content p {
-          margin-top: 18px;
-          color: #d0d0d0;
-          font-size: 12px;
-          line-height: 1.8;
-        }
-
-        .team-back-content small {
-          display: block;
-          margin-top: 25px;
-          color: #a99b73;
-          font-size: 8px;
-          letter-spacing: 1.5px;
-        }
+        /* CAROUSEL CONTROLS */
 
         .team-carousel-controls {
           display: flex;
@@ -585,20 +777,23 @@ export default function TeamIntroduction() {
           display: flex;
           align-items: center;
           gap: 9px;
+
           color: #e6b325;
           background: transparent;
           border: 1px solid rgba(230, 179, 37, 0.35);
           border-radius: 30px;
           padding: 10px 16px;
+
           font-size: 10px;
           font-weight: 700;
           letter-spacing: 1.5px;
+
           transition: all 250ms ease;
           cursor: pointer;
         }
 
         .team-carousel-controls button:hover {
-          color: #111;
+          color: #111111;
           background: #e6b325;
           box-shadow: 0 0 20px rgba(230, 179, 37, 0.25);
         }
@@ -613,16 +808,286 @@ export default function TeamIntroduction() {
           font-size: 17px;
         }
 
+        /* =====================================
+           POPUP MODAL
+        ===================================== */
+
+        .team-modal-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          padding: 20px;
+
+          background: rgba(0, 0, 0, 0.86);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+
+          animation: modalFadeIn 0.3s ease;
+        }
+
+        .team-modal {
+          position: relative;
+
+          display: grid;
+          grid-template-columns: 0.9fr 1.1fr;
+
+          width: min(760px, 100%);
+          max-height: 85vh;
+          overflow: auto;
+
+          border: 1px solid #e6b325;
+          border-radius: 18px;
+
+          background: linear-gradient(
+            145deg,
+            #292929,
+            #111111
+          );
+
+          box-shadow:
+            0 0 45px rgba(230, 179, 37, 0.2),
+            0 25px 80px rgba(0, 0, 0, 0.65);
+
+          animation: modalSlideIn 0.35s ease;
+        }
+
+        /* MODAL CLOSE */
+
+        .team-modal-close {
+          position: absolute;
+          top: 12px;
+          right: 15px;
+          z-index: 10;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          width: 38px;
+          height: 38px;
+
+          border: 1px solid rgba(230, 179, 37, 0.6);
+          border-radius: 50%;
+
+          color: #e6b325;
+          background: #111111;
+
+          font-size: 26px;
+          line-height: 1;
+
+          cursor: pointer;
+          transition: all 250ms ease;
+        }
+
+        .team-modal-close:hover {
+          color: #111111;
+          background: #e6b325;
+          transform: rotate(90deg);
+        }
+
+        /* MODAL IMAGE */
+
+        .team-modal-image {
+          position: relative;
+          min-height: 380px;
+          overflow: hidden;
+          background: #1b1b1b;
+        }
+
+        .team-modal-image img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          min-height: 380px;
+          object-fit: cover;
+          object-position: center;
+        }
+
+        .team-modal-image-overlay {
+          position: absolute;
+          inset: 0;
+
+          background: linear-gradient(
+            to top,
+            rgba(0, 0, 0, 0.85),
+            transparent 60%
+          );
+        }
+
+        .team-modal-image-number {
+          position: absolute;
+          top: 22px;
+          left: 22px;
+
+          color: #e6b325;
+          font-size: 22px;
+          font-weight: 800;
+          letter-spacing: 2px;
+        }
+
+        .team-modal-image-caption {
+          position: absolute;
+          bottom: 25px;
+          left: 22px;
+
+          color: #f5d77d;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 3px;
+        }
+
+        /* MODAL PROFILE DETAILS */
+
+        .team-modal-content {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+
+          padding: 42px 30px;
+        }
+
+        .team-modal-label {
+          color: #e6b325;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 2px;
+        }
+
+        .team-modal-content h2 {
+          margin-top: 18px;
+          color: #faf9f6;
+          font-size: 30px;
+          font-weight: 800;
+          line-height: 1.2;
+        }
+
+        .team-modal-content h3 {
+          margin-top: 9px;
+          color: #e6b325;
+          font-size: 15px;
+          font-weight: 700;
+          letter-spacing: 1px;
+        }
+
+        .team-modal-line {
+          width: 55px;
+          height: 2px;
+          margin: 22px 0;
+          background: #e6b325;
+        }
+
+        .team-modal-description {
+          color: #d6d6d6;
+          font-size: 13px;
+          line-height: 1.9;
+        }
+
+        .team-modal-experience {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+
+          margin-top: 25px;
+          padding: 15px;
+
+          border: 1px solid rgba(230, 179, 37, 0.3);
+          border-radius: 9px;
+
+          background: rgba(230, 179, 37, 0.06);
+        }
+
+        .team-modal-experience span {
+          color: #b6a26c;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 2px;
+        }
+
+        .team-modal-experience strong {
+          color: #f5d77d;
+          font-size: 12px;
+          font-weight: 600;
+        }
+
+        .team-modal-footer {
+          display: flex;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+
+          margin-top: 30px;
+          padding-top: 16px;
+
+          border-top: 1px solid rgba(230, 179, 37, 0.25);
+        }
+
+        .team-modal-footer span {
+          color: #a9945b;
+          font-size: 8px;
+          font-weight: 700;
+          letter-spacing: 1px;
+        }
+
+        /* MODAL ANIMATIONS */
+
+        @keyframes modalFadeIn {
+          from {
+            opacity: 0;
+          }
+
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes modalSlideIn {
+          from {
+            opacity: 0;
+            transform: translateY(25px) scale(0.97);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        /* CAROUSEL ANIMATION */
+
         @keyframes team-scroll {
           from {
             transform: translateX(0);
           }
+
           to {
             transform: translateX(-50%);
           }
         }
 
-        @media (max-width: 640px) {
+        /* TABLET */
+
+        @media (max-width: 768px) {
+          .team-modal {
+            width: min(650px, 100%);
+          }
+
+          .team-modal-content {
+            padding: 35px 24px;
+          }
+
+          .team-modal-content h2 {
+            font-size: 25px;
+          }
+        }
+
+        /* MOBILE */
+
+        @media (max-width: 600px) {
           .team-intro-section {
             padding: 32px 0 27px;
           }
@@ -651,6 +1116,25 @@ export default function TeamIntroduction() {
             gap: 15px;
           }
 
+          .team-card-image {
+            inset: 50px 13px 145px;
+          }
+
+          .team-card-info {
+            right: 16px;
+            bottom: 48px;
+            left: 16px;
+            min-height: 72px;
+          }
+
+          .team-card-info h3 {
+            font-size: 17px;
+          }
+
+          .team-card-info p {
+            font-size: 10px;
+          }
+
           .team-carousel-controls {
             gap: 8px;
           }
@@ -659,17 +1143,73 @@ export default function TeamIntroduction() {
             padding: 9px 11px;
             font-size: 9px;
           }
+
+          /* MOBILE POPUP */
+
+          .team-modal-overlay {
+            padding: 14px;
+          }
+
+          .team-modal {
+            display: flex;
+            flex-direction: column;
+
+            width: min(390px, 100%);
+            max-height: 88vh;
+            overflow-y: auto;
+          }
+
+          .team-modal-image {
+            flex: 0 0 250px;
+            height: 250px;
+            min-height: 250px;
+          }
+
+          .team-modal-image img {
+            height: 250px;
+            min-height: 250px;
+            object-position: center 30%;
+          }
+
+          .team-modal-content {
+            padding: 25px 22px;
+          }
+
+          .team-modal-content h2 {
+            margin-top: 12px;
+            font-size: 24px;
+          }
+
+          .team-modal-content h3 {
+            font-size: 13px;
+          }
+
+          .team-modal-line {
+            margin: 16px 0;
+          }
+
+          .team-modal-description {
+            font-size: 12px;
+          }
+
+          .team-modal-footer {
+            margin-top: 20px;
+          }
         }
+
+        /* REDUCED MOTION */
 
         @media (prefers-reduced-motion: reduce) {
           .team-track {
             animation-duration: 120s;
           }
 
-          .team-card-inner {
-            transition-duration: 200ms;
+          .team-modal-overlay,
+          .team-modal {
+            animation: none;
           }
         }
+
       `}</style>
     </section>
   );

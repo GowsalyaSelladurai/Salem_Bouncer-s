@@ -134,11 +134,16 @@ export default function TeamStrengthTrust() {
             transition={{ duration: 0.9 }}
           >
             {/* Image parallax layer */}
-            <motion.div
-              className="strength-main-image absolute inset-[-12%] bg-cover bg-center"
-              style={{ y: imageY }}
-            />
-
+           <motion.div
+            className="absolute inset-[-12%]"
+            style={{ y: imageY }}
+>
+           <img
+           src="/images/strength-bouncers.png"
+           alt="Professional muscular security bouncer"
+           className="h-full w-full object-cover object-center"
+  />
+</motion.div>
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/10" />
 
             <div className="strength-image-reflection pointer-events-none absolute inset-0" />

@@ -123,7 +123,18 @@ export default function PackagesManager({
     setModalOpen(true);
   };
 
+  const parsedStaffCount = Number.parseInt(form.includedStaffCount, 10);
+  const configuredStaffCount =
+    Number.isFinite(parsedStaffCount) && parsedStaffCount >= 1 ? parsedStaffCount : 1;
+
   const toggleId = (field: "serviceIds" | "staffIds", id: string) => {
+    if (field === "staffIds" && !form.staffIds.includes(id) && form.staffIds.length >= configuredStaffCount) {
+      setFormError(
+        `You can select at most ${configuredStaffCount} bouncer(s) to match Included Staff Count.`,
+      );
+      return;
+    }
+    setFormError(null);
     setForm((prev) => ({
       ...prev,
       [field]: prev[field].includes(id)
@@ -154,9 +165,17 @@ export default function PackagesManager({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setFormError(null);
     setFeedback(null);
+
+    if (form.isActive && form.staffIds.length !== configuredStaffCount) {
+      setFormError(
+        `Select exactly ${configuredStaffCount} bouncer(s) to match Included Staff Count before publishing (currently ${form.staffIds.length} selected).`,
+      );
+      return;
+    }
+
+    setSaving(true);
 
     try {
       const payload = {
@@ -408,20 +427,36 @@ export default function PackagesManager({
           </div>
 
           <div>
-            <span className="label">Included Active Staff Profiles (optional)</span>
+            <span className="label">
+              Included Active Staff Profiles ({form.staffIds.length} / {configuredStaffCount} selected)
+            </span>
+            <p className="mt-0.5 text-[11px] text-stone-500">
+              Select exactly {configuredStaffCount} bouncer(s) before publishing (Active). Inactive drafts can be saved incomplete.
+            </p>
             <div className="mt-1 grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto text-xs">
-              {(data?.staffOptions ?? []).map((st) => (
-                <label key={st.id} className="flex items-center gap-2 rounded border border-stone-200 px-2.5 py-1.5">
-                  <input
-                    type="checkbox"
-                    checked={form.staffIds.includes(st.id)}
-                    onChange={() => toggleId("staffIds", st.id)}
-                  />
-                  <span>
-                    {st.displayName} ({st.code})
-                  </span>
-                </label>
-              ))}
+              {(data?.staffOptions ?? []).map((st) => {
+                const isChecked = form.staffIds.includes(st.id);
+                const atLimit = !isChecked && form.staffIds.length >= configuredStaffCount;
+                return (
+                  <label
+                    key={st.id}
+                    className={cn(
+                      "flex items-center gap-2 rounded border border-stone-200 px-2.5 py-1.5",
+                      atLimit && "opacity-60",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={atLimit}
+                      onChange={() => toggleId("staffIds", st.id)}
+                    />
+                    <span>
+                      {st.displayName} ({st.code})
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </div>
 

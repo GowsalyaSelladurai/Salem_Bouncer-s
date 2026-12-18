@@ -222,6 +222,7 @@ export const financeAdminService = {
         isActive: s.isActive,
         commissionPercentOverride:
           s.commissionPercentOverride !== null ? Number(s.commissionPercentOverride) : null,
+        internalSalaryInr: s.internalSalaryInr ?? null,
       })),
       bookingOptions: raw.bookingOptions.map((b) => ({
         id: b.id,

@@ -1,6 +1,6 @@
 import "server-only";
-import {prisma} from "@/server/db";
-import {notFound} from "@/server/http";
+import { prisma } from "@/server/db/prisma";
+import { notFound } from "@/server/lib/errors";
 import {toApiStaff} from "@/server/mappers";
 import type {z} from "zod";
 import type {staffUpdateSchema} from "@/server/validation/application";

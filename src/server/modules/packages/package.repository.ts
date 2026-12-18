@@ -78,6 +78,10 @@ export const packageRepository = {
       }
 
       const uniqueStaffIds = [...new Set(input.staffIds)];
+      if (uniqueStaffIds.length !== input.staffIds.length) {
+        throw validationError({ staffIds: "Duplicate staff selections are not allowed." });
+      }
+      let activeStaffCount = 0;
       if (uniqueStaffIds.length > 0) {
         const activeStaff = await tx.staffProfile.findMany({
           where: { id: { in: uniqueStaffIds }, isActive: true },
@@ -88,6 +92,12 @@ export const packageRepository = {
             staffIds: "One or more selected staff profiles are invalid or inactive.",
           });
         }
+        activeStaffCount = activeStaff.length;
+      }
+      if (input.isActive && activeStaffCount !== input.includedStaffCount) {
+        throw validationError({
+          staffIds: `Select exactly ${input.includedStaffCount} active bouncer(s) before publishing this package.`,
+        });
       }
 
       const existingCode = await tx.servicePackage.findUnique({
@@ -145,6 +155,10 @@ export const packageRepository = {
       }
 
       const uniqueStaffIds = [...new Set(input.staffIds)];
+      if (uniqueStaffIds.length !== input.staffIds.length) {
+        throw validationError({ staffIds: "Duplicate staff selections are not allowed." });
+      }
+      let activeStaffCount = 0;
       if (uniqueStaffIds.length > 0) {
         const activeStaff = await tx.staffProfile.findMany({
           where: { id: { in: uniqueStaffIds }, isActive: true },
@@ -155,6 +169,12 @@ export const packageRepository = {
             staffIds: "One or more selected staff profiles are invalid or inactive.",
           });
         }
+        activeStaffCount = activeStaff.length;
+      }
+      if (input.isActive && activeStaffCount !== input.includedStaffCount) {
+        throw validationError({
+          staffIds: `Select exactly ${input.includedStaffCount} active bouncer(s) before publishing this package.`,
+        });
       }
 
       if (input.code !== current.code) {
@@ -196,8 +216,30 @@ export const packageRepository = {
   },
 
   async setActiveForAdmin(id: string, isActive: boolean) {
-    const existing = await prisma.servicePackage.findUnique({ where: { id }, select: { id: true } });
+    const existing = await prisma.servicePackage.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        includedStaffCount: true,
+        includedStaff: {
+          select: {
+            staffProfile: {
+              select: { id: true, isActive: true },
+            },
+          },
+        },
+      },
+    });
     if (!existing) return null;
+
+    if (isActive) {
+      const activeStaffCount = existing.includedStaff.filter((link) => link.staffProfile.isActive).length;
+      if (activeStaffCount !== existing.includedStaffCount) {
+        throw validationError({
+          staffIds: `Select exactly ${existing.includedStaffCount} active bouncer(s) before activating this package (currently ${activeStaffCount}).`,
+        });
+      }
+    }
 
     return prisma.servicePackage.update({
       where: { id },

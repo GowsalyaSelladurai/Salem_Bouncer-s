@@ -15,14 +15,11 @@ import type {
   AdminBookingAvailabilityData,
   AdminBookingDetail,
   AdminBookingListData,
-  AdminBookingQuotationSnapshot,
   AdminBookingSummary,
-  BookingCatalogData,
 } from "@/types/booking-api";
 import type { ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
 import { inr } from "@/utils/format";
-import { buildQuotationWhatsAppUrl } from "@/lib/whatsapp-quotation";
 import StatusBadge from "../components/StatusBadge";
 
 const PAGE_SIZE = 20;
@@ -65,26 +62,14 @@ export default function BookingsPage() {
 
   const [nextStatus, setNextStatus] = useState<BookingStatusValue>("UNDER_REVIEW");
   const [statusNote, setStatusNote] = useState("");
-  const [quoteMode, setQuoteMode] = useState<"EXISTING_PACKAGE" | "CUSTOM">("CUSTOM");
-  const [selectedPackageId, setSelectedPackageId] = useState("");
-  const [quoteAmount, setQuoteAmount] = useState("");
-  const [quoteServiceDetails, setQuoteServiceDetails] = useState("");
-  const [quoteStaffDetails, setQuoteStaffDetails] = useState("");
-  const [quoteStaffCount, setQuoteStaffCount] = useState("");
-  const [quoteDuration, setQuoteDuration] = useState("");
-  const [quoteNotes, setQuoteNotes] = useState("");
-
-  const [catalogPackages, setCatalogPackages] = useState<BookingCatalogData["packages"] | null>(null);
-  const [packagesLoading, setPackagesLoading] = useState(false);
-  const [packagesError, setPackagesError] = useState<string | null>(null);
 
   const [availabilityData, setAvailabilityData] = useState<AdminBookingAvailabilityData | null>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [assignmentsData, setAssignmentsData] = useState<AdminBookingAssignmentsData | null>(null);
   const [assignmentsLoading, setAssignmentsLoading] = useState(false);
-  const [selectedAssignIds, setSelectedAssignIds] = useState<string[]>([]);
+  const [assigningOpen, setAssigningOpen] = useState(false);
+  const [assignStaffId, setAssignStaffId] = useState("");
   const [assignNotes, setAssignNotes] = useState("");
-  const [markStaffAssigned, setMarkStaffAssigned] = useState(false);
   const [replacingItem, setReplacingItem] = useState<AdminBookingAssignmentItem | null>(null);
   const [replacementStaffId, setReplacementStaffId] = useState("");
   const [replacementReason, setReplacementReason] = useState("");
@@ -139,76 +124,30 @@ export default function BookingsPage() {
     return () => controller.abort();
   }, [loadList]);
 
-  const loadPackagesIfNeeded = useCallback(async () => {
-    if (catalogPackages !== null || packagesLoading) return;
-    setPackagesLoading(true);
-    setPackagesError(null);
-    try {
-      const res = await fetch("/api/admin/bookings/packages", { cache: "no-store" });
-      const json = (await res.json()) as ApiResponse<{ packages: BookingCatalogData["packages"] }>;
-      if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to load package catalogue.");
-      }
-      setCatalogPackages(json.data.packages);
-    } catch (err) {
-      setPackagesError(err instanceof Error ? err.message : "Failed to load package catalogue.");
-    } finally {
-      setPackagesLoading(false);
-    }
-  }, [catalogPackages, packagesLoading]);
-
   const syncDetailForms = (row: AdminBookingDetail) => {
     const allowed = ALLOWED_TRANSITIONS[row.status];
     setNextStatus(allowed[0] ?? row.status);
     setStatusNote("");
-
-    const snap = row.quotationSnapshot;
-    const defaultMode: "EXISTING_PACKAGE" | "CUSTOM" =
-      row.bookingModel === "PACKAGE"
-        ? snap?.mode === "CUSTOM"
-          ? "CUSTOM"
-          : "EXISTING_PACKAGE"
-        : "CUSTOM";
-    setQuoteMode(defaultMode);
-    setSelectedPackageId(snap?.packageId ?? "");
-    setQuoteAmount(
-      row.quotedAmountInr
-        ? String(row.quotedAmountInr)
-        : snap?.quotedAmountInr
-          ? String(snap.quotedAmountInr)
-          : "",
-    );
-    setQuoteServiceDetails(
-      snap?.serviceDetails ?? row.services.map((s) => s.serviceNameSnapshot).join(", "),
-    );
-    setQuoteStaffDetails(
-      snap?.staffDetails ??
-        (row.staffSelections.length > 0
-          ? row.staffSelections
-              .map(
-                (s) =>
-                  `${s.staffNameSnapshot}${
-                    s.consultancyPriceSnapshot ? ` (${inr(s.consultancyPriceSnapshot)})` : ""
-                  }`,
-              )
-              .join(", ")
-          : `${row.staffCount} staff required`),
-    );
-    setQuoteStaffCount(String(snap?.includedStaffCount ?? row.staffCount));
-    setQuoteDuration(snap?.durationLabel ?? row.durationLabel);
-    setQuoteNotes(row.quotationNotes ?? snap?.conditions ?? "");
   };
 
-  const loadAssignments = useCallback(async (bookingId: string) => {
+  const loadAssignments = useCallback(async (bookingId: string): Promise<boolean> => {
     setAssignmentsLoading(true);
     try {
       const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/assignments`, {
         cache: "no-store",
       });
       const json = (await res.json()) as ApiResponse<AdminBookingAssignmentsData>;
-      if (res.ok && json.success) {
-        setAssignmentsData(json.data);
+      if (!res.ok || !json.success) {
+        throw new Error(!json.success ? json.error.message : "Failed to load assigned staff.");
       }
+      setAssignmentsData(json.data);
+      return true;
+    } catch (err) {
+      setActionFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to load assigned staff.",
+      });
+      return false;
     } finally {
       setAssignmentsLoading(false);
     }
@@ -243,16 +182,13 @@ export default function BookingsPage() {
     setActionFeedback(null);
     setAvailabilityData(null);
     setAssignmentsData(null);
-    setSelectedAssignIds([]);
+    setAssigningOpen(false);
+    setAssignStaffId("");
     setAssignNotes("");
-    setMarkStaffAssigned(false);
     setReplacingItem(null);
     setReplacementStaffId("");
     setReplacementReason("");
     setDetailLoading(true);
-    if (item.bookingModel === "PACKAGE") {
-      void loadPackagesIfNeeded();
-    }
     void loadAssignments(item.id);
 
     try {
@@ -272,8 +208,26 @@ export default function BookingsPage() {
     }
   };
 
+  const refreshDetail = useCallback(async (bookingId: string): Promise<AdminBookingDetail | null> => {
+    try {
+      const detailRes = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}`, {
+        cache: "no-store",
+      });
+      const detailJson = (await detailRes.json()) as ApiResponse<AdminBookingDetail>;
+      if (detailRes.ok && detailJson.success) {
+        setDetail(detailJson.data);
+        setSelectedSummary(detailJson.data);
+        syncDetailForms(detailJson.data);
+        return detailJson.data;
+      }
+    } catch {
+      // Ignore follow-up detail refresh failures when primary mutation already succeeded.
+    }
+    return null;
+  }, []);
+
   const handleStatusUpdate = async () => {
-    if (!detail) return;
+    if (!detail || actionBusy) return;
     setActionBusy(true);
     setActionFeedback(null);
     try {
@@ -286,181 +240,24 @@ export default function BookingsPage() {
       if (!res.ok || !json.success) {
         throw new Error(!json.success ? json.error.message : "Failed to update status.");
       }
-      setDetail(json.data);
-      setSelectedSummary(json.data);
-      syncDetailForms(json.data);
-      setActionFeedback({ kind: "ok", text: `Booking status updated to ${BOOKING_STATUS_LABELS[json.data.status]}.` });
-      void loadList();
+
+      const refreshed = await refreshDetail(json.data.id);
+      const latestDetail = refreshed ?? json.data;
+      if (!refreshed) {
+        setDetail(latestDetail);
+        setSelectedSummary(latestDetail);
+        syncDetailForms(latestDetail);
+      }
+
+      const [assignmentsLoaded] = await Promise.all([loadAssignments(latestDetail.id), loadList()]);
+      if (assignmentsLoaded) {
+        setActionFeedback({
+          kind: "ok",
+          text: `Booking status updated to ${BOOKING_STATUS_LABELS[latestDetail.status]}.`,
+        });
+      }
     } catch (err) {
       setActionFeedback({ kind: "error", text: err instanceof Error ? err.message : "Failed to update status." });
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const selectedCatalogPackage =
-    catalogPackages?.find((p) => p.id === selectedPackageId) ?? null;
-
-  const buildDraftSnapshot = (): AdminBookingQuotationSnapshot | null => {
-    if (!detail) return null;
-    const parsedAmount = Number(quoteAmount);
-    const effectiveAmount =
-      Number.isFinite(parsedAmount) && parsedAmount > 0
-        ? parsedAmount
-        : detail.quotedAmountInr ?? selectedCatalogPackage?.priceInr ?? 0;
-    if (!effectiveAmount || effectiveAmount <= 0) return detail.quotationSnapshot;
-
-    if (detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE" && selectedCatalogPackage) {
-      return {
-        mode: "EXISTING_PACKAGE",
-        packageId: selectedCatalogPackage.id,
-        packageCode: selectedCatalogPackage.code,
-        packageName: selectedCatalogPackage.name,
-        serviceDetails:
-          selectedCatalogPackage.includedServices.map((s) => s.name).join(", ") ||
-          detail.services.map((s) => s.serviceNameSnapshot).join(", "),
-        staffDetails: `${selectedCatalogPackage.includedStaffCount} included staff`,
-        includedStaffCount: selectedCatalogPackage.includedStaffCount,
-        durationLabel: selectedCatalogPackage.durationLabel,
-        quotedAmountInr: effectiveAmount,
-        conditions: quoteNotes.trim() || selectedCatalogPackage.conditions || undefined,
-      };
-    }
-
-    return {
-      mode: "CUSTOM",
-      serviceDetails:
-        quoteServiceDetails.trim() ||
-        detail.services.map((s) => s.serviceNameSnapshot).join(", ") ||
-        "As requested",
-      staffDetails: quoteStaffDetails.trim() || `${detail.staffCount} staff required`,
-      includedStaffCount: Number(quoteStaffCount) > 0 ? Number(quoteStaffCount) : detail.staffCount,
-      durationLabel: quoteDuration.trim() || detail.durationLabel,
-      quotedAmountInr: effectiveAmount,
-      conditions: quoteNotes.trim() || undefined,
-    };
-  };
-
-  const handleSelectPackage = (pkg: BookingCatalogData["packages"][number]) => {
-    setSelectedPackageId(pkg.id);
-    setQuoteAmount(String(pkg.priceInr));
-    setQuoteNotes(pkg.conditions ?? "");
-  };
-
-  const handleQuotationSave = async () => {
-    if (!detail) return;
-    setActionBusy(true);
-    setActionFeedback(null);
-    try {
-      let payload: Record<string, unknown>;
-      if (detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE") {
-        if (!selectedPackageId) {
-          throw new Error("Select an active package or switch to Custom Quotation.");
-        }
-        payload = {
-          mode: "EXISTING_PACKAGE",
-          packageId: selectedPackageId,
-          ...(Number(quoteAmount) > 0 ? { quotedAmountInr: Number(quoteAmount) } : {}),
-          quotationNotes: quoteNotes.trim() || undefined,
-        };
-      } else {
-        payload = {
-          mode: "CUSTOM",
-          quotedAmountInr: Number(quoteAmount),
-          serviceDetails: quoteServiceDetails.trim() || undefined,
-          staffDetails: quoteStaffDetails.trim() || undefined,
-          ...(Number(quoteStaffCount) > 0 ? { includedStaffCount: Number(quoteStaffCount) } : {}),
-          durationLabel: quoteDuration.trim() || undefined,
-          quotationNotes: quoteNotes.trim() || undefined,
-        };
-      }
-
-      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(detail.id)}/quotation`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as ApiResponse<AdminBookingDetail>;
-      if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to save quotation.");
-      }
-      setDetail(json.data);
-      setSelectedSummary(json.data);
-      syncDetailForms(json.data);
-      setActionFeedback({
-        kind: "ok",
-        text: "Quotation saved. Booking status was not changed.",
-      });
-      void loadList();
-    } catch (err) {
-      setActionFeedback({ kind: "error", text: err instanceof Error ? err.message : "Failed to save quotation." });
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleShareWhatsApp = () => {
-    if (!detail) return;
-    const draftSnapshot = buildDraftSnapshot();
-    const parsedAmount = Number(quoteAmount);
-    const effectiveAmount =
-      Number.isFinite(parsedAmount) && parsedAmount > 0
-        ? parsedAmount
-        : draftSnapshot?.quotedAmountInr ?? detail.quotedAmountInr;
-    if (!effectiveAmount || effectiveAmount <= 0) {
-      setActionFeedback({
-        kind: "error",
-        text: "Enter a quotation amount or select a package before sharing on WhatsApp.",
-      });
-      return;
-    }
-
-    try {
-      const url = buildQuotationWhatsAppUrl(detail, {
-        quotedAmountInr: effectiveAmount,
-        quotationNotes: quoteNotes.trim() || draftSnapshot?.conditions || detail.quotationNotes,
-        quotationSnapshot: draftSnapshot,
-      });
-      window.open(url, "_blank", "noopener,noreferrer");
-      setActionFeedback({
-        kind: "ok",
-        text: "WhatsApp opened for manual review. After sending, click \"Mark as Quotation Shared\".",
-      });
-    } catch (err) {
-      setActionFeedback({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Unable to open WhatsApp.",
-      });
-    }
-  };
-
-  const handleMarkQuotationShared = async () => {
-    if (!detail) return;
-    setActionBusy(true);
-    setActionFeedback(null);
-    try {
-      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(detail.id)}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "QUOTATION_SHARED",
-          note: "Quotation shared with customer via WhatsApp.",
-        }),
-      });
-      const json = (await res.json()) as ApiResponse<AdminBookingDetail>;
-      if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to mark quotation as shared.");
-      }
-      setDetail(json.data);
-      setSelectedSummary(json.data);
-      syncDetailForms(json.data);
-      setActionFeedback({ kind: "ok", text: "Booking marked as Quotation Shared." });
-      void loadList();
-    } catch (err) {
-      setActionFeedback({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Failed to mark quotation as shared.",
-      });
     } finally {
       setActionBusy(false);
     }
@@ -495,38 +292,54 @@ export default function BookingsPage() {
     }
   };
 
-  const handleAssignStaff = async () => {
-    if (!detail || selectedAssignIds.length === 0) return;
+  const startAssign = () => {
+    setAssigningOpen(true);
+    setAssignStaffId("");
+    setAssignNotes("");
+    setReplacingItem(null);
+    setReplacementStaffId("");
+    setReplacementReason("");
+    if (detail) {
+      void handleCheckAvailability(detail.id);
+    }
+  };
+
+  const handleConfirmAssign = async () => {
+    if (!detail || !assignStaffId || actionBusy) return;
     setActionBusy(true);
     setActionFeedback(null);
     try {
-      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(detail.id)}/assignments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          staffIds: selectedAssignIds,
-          notes: assignNotes.trim() || undefined,
-          markStaffAssigned: detail.status === "CONFIRMED" ? markStaffAssigned : false,
-        }),
-      });
+      const res = await fetch(
+        `/api/admin/bookings/${encodeURIComponent(detail.id)}/assignments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            staffIds: [assignStaffId],
+            notes: assignNotes.trim() || undefined,
+            markStaffAssigned: false,
+          }),
+        },
+      );
       const json = (await res.json()) as ApiResponse<AdminBookingAssignmentsData>;
       if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to assign staff.");
+        throw new Error(!json.success ? json.error.message : "Failed to assign bouncer.");
       }
       setAssignmentsData(json.data);
-      setSelectedAssignIds([]);
+      setAssigningOpen(false);
+      setAssignStaffId("");
       setAssignNotes("");
-      setMarkStaffAssigned(false);
-      setActionFeedback({ kind: "ok", text: "Staff assigned successfully." });
-      void handleCheckAvailability(detail.id);
-      if (json.data.status !== detail.status) {
-        setDetail({ ...detail, status: json.data.status });
-        void loadList();
-      }
+      await Promise.all([
+        refreshDetail(detail.id),
+        loadAssignments(detail.id),
+        loadList(),
+        handleCheckAvailability(detail.id),
+      ]);
+      setActionFeedback({ kind: "ok", text: "Bouncer assigned successfully." });
     } catch (err) {
       setActionFeedback({
         kind: "error",
-        text: err instanceof Error ? err.message : "Failed to assign staff.",
+        text: err instanceof Error ? err.message : "Failed to assign bouncer.",
       });
     } finally {
       setActionBusy(false);
@@ -534,16 +347,19 @@ export default function BookingsPage() {
   };
 
   const startReplace = (assignment: AdminBookingAssignmentItem) => {
+    setAssigningOpen(false);
+    setAssignStaffId("");
+    setAssignNotes("");
     setReplacingItem(assignment);
     setReplacementStaffId("");
     setReplacementReason("");
-    if (detail && !availabilityData) {
+    if (detail) {
       void handleCheckAvailability(detail.id);
     }
   };
 
   const handleConfirmReplace = async () => {
-    if (!detail || !replacingItem || !replacementStaffId) return;
+    if (!detail || !replacingItem || !replacementStaffId || actionBusy) return;
     setActionBusy(true);
     setActionFeedback(null);
     try {
@@ -567,8 +383,13 @@ export default function BookingsPage() {
       setReplacingItem(null);
       setReplacementStaffId("");
       setReplacementReason("");
-      setActionFeedback({ kind: "ok", text: "Assigned staff replaced and history preserved." });
-      void handleCheckAvailability(detail.id);
+      await Promise.all([
+        refreshDetail(detail.id),
+        loadAssignments(detail.id),
+        loadList(),
+        handleCheckAvailability(detail.id),
+      ]);
+      setActionFeedback({ kind: "ok", text: "Assigned bouncer replaced and history preserved." });
     } catch (err) {
       setActionFeedback({
         kind: "error",
@@ -594,6 +415,21 @@ export default function BookingsPage() {
   const hasFilters =
     Boolean(debouncedSearch) || statusFilter !== "ALL" || modelFilter !== "ALL" || notificationFilter !== "ALL";
   const allowedNext = detail ? ALLOWED_TRANSITIONS[detail.status] : [];
+  const requiredStaffCount = detail
+    ? detail.bookingModel === "PACKAGE" && (detail.packageIncludedStaff?.length ?? 0) > 0
+      ? detail.packageIncludedStaff!.length
+      : detail.staffCount
+    : 0;
+  const activeAssignedCount = assignmentsData?.activeAssignments.length ?? 0;
+  const missingAssignmentsCount = Math.max(0, requiredStaffCount - activeAssignedCount);
+  const availableToAssign = (availabilityData?.staff ?? []).filter(
+    (s) => s.isAvailable && !s.isAlreadyAssigned,
+  );
+  const availableReplacements = replacingItem
+    ? (availabilityData?.staff ?? []).filter(
+        (s) => s.isAvailable && s.id !== replacingItem.staffProfileId,
+      )
+    : [];
 
   return (
     <>
@@ -870,6 +706,17 @@ export default function BookingsPage() {
             {/* Status transitions */}
             <div className="border-t pt-3">
               <h4 className="font-bold">Status Transition</h4>
+              {actionFeedback && (
+                <p
+                  role="status"
+                  className={cn(
+                    "mt-2 rounded p-2 text-xs font-medium",
+                    actionFeedback.kind === "ok" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800",
+                  )}
+                >
+                  {actionFeedback.text}
+                </p>
+              )}
               {allowedNext.length > 0 ? (
                 <div className="mt-2 space-y-2">
                   <select
@@ -901,248 +748,148 @@ export default function BookingsPage() {
               )}
             </div>
 
-            {/* Quotation */}
+            {/* Assigned Staff & Replacement */}
             <div className="border-t pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-bold">Quotation</h4>
-                {detail.bookingModel === "PACKAGE" && (
-                  <div className="flex rounded-lg border border-stone-200 p-0.5 text-xs">
-                    <button
-                      type="button"
-                      className={cn(
-                        "rounded-md px-2.5 py-1 font-medium",
-                        quoteMode === "EXISTING_PACKAGE"
-                          ? "bg-brand text-neutral-900"
-                          : "text-stone-600 hover:bg-stone-100",
-                      )}
-                      onClick={() => setQuoteMode("EXISTING_PACKAGE")}
-                      disabled={actionBusy}
-                    >
-                      Existing Package
-                    </button>
-                    <button
-                      type="button"
-                      className={cn(
-                        "rounded-md px-2.5 py-1 font-medium",
-                        quoteMode === "CUSTOM"
-                          ? "bg-brand text-neutral-900"
-                          : "text-stone-600 hover:bg-stone-100",
-                      )}
-                      onClick={() => setQuoteMode("CUSTOM")}
-                      disabled={actionBusy}
-                    >
-                      Custom Quotation
-                    </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-bold">Assigned Staff</h4>
+                {(detail.status === "PENDING" ||
+                  detail.status === "UNDER_REVIEW" ||
+                  detail.status === "QUOTATION_SHARED") && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                    Awaiting booking approval
+                  </span>
+                )}
+              </div>
+
+              {/* Pre-approval intended staff (not yet finalized/reserved) */}
+              {(assignmentsData?.activeAssignments.length ?? 0) === 0 &&
+                (detail.bookingModel === "CONSULTANCY"
+                  ? detail.staffSelections.length > 0
+                  : (detail.packageIncludedStaff?.length ?? 0) > 0) && (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 text-xs">
+                    <p className="font-semibold text-neutral-900">
+                      {detail.bookingModel === "CONSULTANCY"
+                        ? "Customer-Selected Staff (Not Yet Finalized)"
+                        : "Package-Included Staff (Not Yet Finalized)"}
+                    </p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-stone-700">
+                      {detail.bookingModel === "CONSULTANCY"
+                        ? detail.staffSelections.map((s) => (
+                            <li key={s.id}>
+                              {s.staffNameSnapshot}
+                              {s.consultancyPriceSnapshot ? ` (${inr(s.consultancyPriceSnapshot)})` : ""}
+                            </li>
+                          ))
+                        : (detail.packageIncludedStaff ?? []).map((st) => (
+                            <li key={st.id}>
+                              {st.displayName} ({st.code}) · {st.serviceCategory}
+                            </li>
+                          ))}
+                    </ul>
                   </div>
                 )}
-              </div>
-
-              <div className="mt-2 space-y-2.5">
-                {detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE" ? (
-                  <>
-                    {packagesLoading && (
-                      <p className="text-xs text-stone-500">Loading active packages…</p>
-                    )}
-                    {packagesError && (
-                      <p className="rounded bg-red-50 p-2 text-xs text-red-700">{packagesError}</p>
-                    )}
-                    {catalogPackages && catalogPackages.length > 0 && (
-                      <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                        {catalogPackages.map((pkg) => {
-                          const isSelected = pkg.id === selectedPackageId;
-                          return (
-                            <button
-                              key={pkg.id}
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() => handleSelectPackage(pkg)}
-                              className={cn(
-                                "w-full rounded-lg border p-2.5 text-left text-xs transition",
-                                isSelected
-                                  ? "border-brand bg-amber-50/70"
-                                  : "border-stone-200 hover:border-stone-300",
-                              )}
-                            >
-                              <div className="flex items-center justify-between gap-2 font-semibold text-neutral-900">
-                                <span>
-                                  {pkg.name} <span className="text-stone-500">({pkg.code})</span>
-                                </span>
-                                <span>{inr(pkg.priceInr)}</span>
-                              </div>
-                              <p className="mt-1 text-stone-600">
-                                {pkg.includedStaffCount} staff · {pkg.durationLabel}
-                                {pkg.includedServices.length > 0
-                                  ? ` · ${pkg.includedServices.map((s) => s.name).join(", ")}`
-                                  : ""}
-                              </p>
-                              {pkg.conditions && (
-                                <p className="mt-0.5 text-stone-500">Conditions: {pkg.conditions}</p>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {catalogPackages && catalogPackages.length === 0 && (
-                      <p className="text-xs text-stone-500">
-                        No active packages in catalogue. Switch to Custom Quotation.
-                      </p>
-                    )}
-                    <input
-                      type="number"
-                      min={1}
-                      className="input"
-                      placeholder="Booking-specific quotation amount (INR)"
-                      value={quoteAmount}
-                      onChange={(e) => setQuoteAmount(e.target.value)}
-                      disabled={actionBusy}
-                    />
-                    <textarea
-                      rows={2}
-                      className="input !h-auto py-2"
-                      placeholder="Booking-specific quotation notes or conditions (does not edit catalogue)"
-                      value={quoteNotes}
-                      onChange={(e) => setQuoteNotes(e.target.value)}
-                      disabled={actionBusy}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {detail.bookingModel === "PACKAGE" && (
-                      <p className="rounded bg-stone-50 p-2 text-xs text-stone-600">
-                        Custom quotations apply only to this booking and are never added to the public package catalogue.
-                      </p>
-                    )}
-                    <input
-                      type="text"
-                      className="input"
-                      placeholder="Service details"
-                      value={quoteServiceDetails}
-                      onChange={(e) => setQuoteServiceDetails(e.target.value)}
-                      disabled={actionBusy}
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder="Staff details"
-                        value={quoteStaffDetails}
-                        onChange={(e) => setQuoteStaffDetails(e.target.value)}
-                        disabled={actionBusy}
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        className="input"
-                        placeholder="Staff count"
-                        value={quoteStaffCount}
-                        onChange={(e) => setQuoteStaffCount(e.target.value)}
-                        disabled={actionBusy}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        className="input"
-                        placeholder="Duration (e.g. 8 hours)"
-                        value={quoteDuration}
-                        onChange={(e) => setQuoteDuration(e.target.value)}
-                        disabled={actionBusy}
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        className="input"
-                        placeholder="Quoted amount (INR)"
-                        value={quoteAmount}
-                        onChange={(e) => setQuoteAmount(e.target.value)}
-                        disabled={actionBusy}
-                      />
-                    </div>
-                    <textarea
-                      rows={2}
-                      className="input !h-auto py-2"
-                      placeholder="Quotation notes & conditions"
-                      value={quoteNotes}
-                      onChange={(e) => setQuoteNotes(e.target.value)}
-                      disabled={actionBusy}
-                    />
-                  </>
-                )}
-
-                {(() => {
-                  const summary = buildDraftSnapshot() ?? detail.quotationSnapshot;
-                  if (!summary) return null;
-                  return (
-                    <div className="rounded-lg border border-stone-200 bg-stone-50 p-2.5 text-xs">
-                      <p className="font-semibold text-neutral-900">
-                        Quotation Summary ({summary.mode === "EXISTING_PACKAGE" ? "Existing Package" : "Custom"})
-                      </p>
-                      {summary.packageName && (
-                        <p className="mt-0.5 text-stone-700">Package: {summary.packageName}</p>
-                      )}
-                      <p className="text-stone-700">Services: {summary.serviceDetails}</p>
-                      <p className="text-stone-700">
-                        Staff: {summary.staffDetails} · Duration: {summary.durationLabel}
-                      </p>
-                      <p className="font-semibold text-neutral-900">
-                        Amount: {inr(summary.quotedAmountInr)}
-                      </p>
-                      {summary.conditions && (
-                        <p className="text-stone-600">Conditions: {summary.conditions}</p>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn-o btn-sm" disabled={actionBusy} onClick={handleQuotationSave}>
-                    Save quotation
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-o btn-sm"
-                    disabled={actionBusy || !(Number(quoteAmount) > 0 || (detail.quotedAmountInr ?? 0) > 0)}
-                    onClick={handleShareWhatsApp}
-                  >
-                    Share Quotation
-                  </button>
-                  {allowedNext.includes("QUOTATION_SHARED") && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={actionBusy}
-                      onClick={handleMarkQuotationShared}
-                    >
-                      Mark as Quotation Shared
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Availability & Staff Assignments */}
-            <div className="border-t pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-bold">Availability &amp; Staff Assignments</h4>
-                <button
-                  type="button"
-                  className="btn-o btn-sm"
-                  disabled={availabilityLoading || actionBusy}
-                  onClick={() => void handleCheckAvailability(detail.id)}
-                >
-                  {availabilityLoading ? "Checking…" : "Check Staff Availability"}
-                </button>
-              </div>
 
               {/* Active assignments */}
               <div className="mt-2 space-y-2 text-xs">
-                <p className="font-semibold text-stone-700">
-                  Assigned Staff ({assignmentsData?.activeAssignments.length ?? 0} / {detail.staffCount} required)
-                </p>
+                {actionFeedback && (
+                  <p
+                    role="status"
+                    className={cn(
+                      "rounded p-2 text-xs font-medium",
+                      actionFeedback.kind === "ok" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800",
+                    )}
+                  >
+                    {actionFeedback.text}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-stone-700">
+                      Assigned Staff ({activeAssignedCount} / {requiredStaffCount} required)
+                    </p>
+                    {assignmentsData && missingAssignmentsCount > 0 && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        {missingAssignmentsCount} missing
+                      </span>
+                    )}
+                    {assignmentsData && missingAssignmentsCount === 0 && requiredStaffCount > 0 && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        Fully staffed
+                      </span>
+                    )}
+                  </div>
+                  {detail.status !== "CANCELLED" &&
+                    detail.status !== "COMPLETED" &&
+                    missingAssignmentsCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={actionBusy}
+                        onClick={startAssign}
+                      >
+                        Assign Bouncer
+                      </button>
+                    )}
+                </div>
+
+                {/* Inline Manual Assignment Form */}
+                {assigningOpen && (
+                  <div className="rounded-lg border border-stone-300 bg-stone-50 p-2.5 space-y-2">
+                    <p className="font-semibold text-neutral-900">
+                      Assign Available Bouncer ({missingAssignmentsCount} remaining)
+                    </p>
+                    {availabilityLoading ? (
+                      <p className="text-[11px] text-stone-500">Checking available bouncers…</p>
+                    ) : availabilityData && availableToAssign.length === 0 ? (
+                      <p className="text-[11px] text-amber-800">
+                        No eligible available bouncers match this booking&apos;s services and event time.
+                      </p>
+                    ) : null}
+                    <select
+                      className="input"
+                      value={assignStaffId}
+                      onChange={(e) => setAssignStaffId(e.target.value)}
+                      disabled={actionBusy || availabilityLoading || availableToAssign.length === 0}
+                    >
+                      <option value="">Select available bouncer…</option>
+                      {availableToAssign.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.displayName} ({s.code}) — {s.specialization}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      className="input"
+                      placeholder="Optional assignment note"
+                      value={assignNotes}
+                      onChange={(e) => setAssignNotes(e.target.value)}
+                      disabled={actionBusy}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={actionBusy || !assignStaffId}
+                        onClick={() => void handleConfirmAssign()}
+                      >
+                        Confirm Assignment
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-o btn-sm"
+                        disabled={actionBusy}
+                        onClick={() => setAssigningOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {assignmentsLoading && !assignmentsData ? (
                   <p className="text-stone-500">Loading assignments…</p>
-                ) : (assignmentsData?.activeAssignments.length ?? 0) === 0 ? (
+                ) : activeAssignedCount === 0 ? (
                   <p className="text-stone-500">No staff assigned yet.</p>
                 ) : (
                   <div className="space-y-1.5">
@@ -1179,7 +926,7 @@ export default function BookingsPage() {
                             disabled={actionBusy}
                             onClick={() => startReplace(a)}
                           >
-                            Replace Staff
+                            Change Bouncer
                           </button>
                         )}
                       </div>
@@ -1191,22 +938,27 @@ export default function BookingsPage() {
                 {replacingItem && (
                   <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-2.5 space-y-2">
                     <p className="font-semibold text-neutral-900">
-                      Replace {replacingItem.staffName} ({replacingItem.staffCode})
+                      Change {replacingItem.staffName} ({replacingItem.staffCode})
                     </p>
+                    {availabilityLoading ? (
+                      <p className="text-[11px] text-stone-500">Checking available replacement bouncers…</p>
+                    ) : availabilityData && availableReplacements.length === 0 ? (
+                      <p className="text-[11px] text-amber-800">
+                        No eligible replacement bouncers are available for this booking&apos;s services and event time.
+                      </p>
+                    ) : null}
                     <select
                       className="input"
                       value={replacementStaffId}
                       onChange={(e) => setReplacementStaffId(e.target.value)}
-                      disabled={actionBusy || availabilityLoading}
+                      disabled={actionBusy || availabilityLoading || availableReplacements.length === 0}
                     >
-                      <option value="">Select available replacement staff…</option>
-                      {(availabilityData?.staff ?? [])
-                        .filter((s) => s.isAvailable && s.id !== replacingItem.staffProfileId)
-                        .map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.displayName} ({s.code}) — {s.specialization}
-                          </option>
-                        ))}
+                      <option value="">Select available replacement bouncer…</option>
+                      {availableReplacements.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.displayName} ({s.code}) — {s.specialization}
+                        </option>
+                      ))}
                     </select>
                     <input
                       type="text"
@@ -1234,117 +986,6 @@ export default function BookingsPage() {
                         Cancel
                       </button>
                     </div>
-                  </div>
-                )}
-
-                {/* Availability Check Results & Assign Form */}
-                {availabilityData && (
-                  <div className="mt-2 rounded-lg border border-stone-200 p-2.5 space-y-2">
-                    <div className="text-[11px] text-stone-600">
-                      <p className="font-semibold text-neutral-900">
-                        Event Interval (IST): {availabilityData.eventDate} {availabilityData.startTime} →{" "}
-                        {availabilityData.endTimeDisplay}
-                        {availabilityData.isMultiDay ? " (Multi-day)" : ""}
-                      </p>
-                      <p>
-                        Required services: {availabilityData.requiredServices.join(", ") || "—"} · Staff needed:{" "}
-                        {availabilityData.staffCount}
-                      </p>
-                    </div>
-
-                    <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                      {availabilityData.staff.map((st) => {
-                        const checked = selectedAssignIds.includes(st.id);
-                        return (
-                          <label
-                            key={st.id}
-                            className={cn(
-                              "flex items-start gap-2 rounded border p-2",
-                              st.isAvailable
-                                ? "cursor-pointer border-stone-200 bg-white hover:border-brand"
-                                : "border-stone-200 bg-stone-50 opacity-70",
-                            )}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={!st.isAvailable || actionBusy}
-                              checked={checked}
-                              onChange={() =>
-                                setSelectedAssignIds((prev) =>
-                                  prev.includes(st.id)
-                                    ? prev.filter((id) => id !== st.id)
-                                    : [...prev, st.id],
-                                )
-                              }
-                              className="mt-0.5"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center justify-between gap-1">
-                                <span className="font-semibold text-neutral-900">
-                                  {st.displayName} ({st.code})
-                                  {st.isRequestedByCustomer && (
-                                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
-                                      Requested
-                                    </span>
-                                  )}
-                                </span>
-                                <span
-                                  className={cn(
-                                    "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                    st.isAvailable
-                                      ? "bg-green-100 text-green-800"
-                                      : "bg-red-100 text-red-700",
-                                  )}
-                                >
-                                  {st.isAvailable ? "Available" : "Unavailable"}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-stone-500">
-                                {st.specialization} ·{" "}
-                                {st.services.map((sv) => sv.name).join(", ") || st.serviceCategory}
-                              </p>
-                              {st.unavailableReasons.length > 0 && (
-                                <p className="mt-0.5 text-[11px] text-red-700">
-                                  {st.unavailableReasons.join(" ")}
-                                </p>
-                              )}
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-
-                    {detail.status !== "CANCELLED" && detail.status !== "COMPLETED" && (
-                      <div className="space-y-2 pt-1">
-                        <input
-                          type="text"
-                          className="input"
-                          placeholder="Optional assignment notes"
-                          value={assignNotes}
-                          onChange={(e) => setAssignNotes(e.target.value)}
-                          disabled={actionBusy}
-                        />
-                        {detail.status === "CONFIRMED" && (
-                          <label className="flex items-center gap-2 text-xs">
-                            <input
-                              type="checkbox"
-                              checked={markStaffAssigned}
-                              onChange={(e) => setMarkStaffAssigned(e.target.checked)}
-                              disabled={actionBusy}
-                            />
-                            Move booking status from Confirmed to Staff Assigned
-                          </label>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={actionBusy || selectedAssignIds.length === 0}
-                          onClick={() => void handleAssignStaff()}
-                        >
-                          Assign Selected Staff ({selectedAssignIds.length})
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
 

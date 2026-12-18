@@ -1,17 +1,18 @@
-
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
+// Next.js 15+: route params are a Promise and must be awaited.
+type RouteContext = { params: Promise<{ id: string }> };
+
 // PATCH - Update an uploaded gallery photo. The customer gallery reads the
 // same Gallery record, so title/category/image changes appear there as well.
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(request: NextRequest, { params }: RouteContext) {
   try {
-    const id = Number(params.id);
+    const { id: rawId } = await params;
+    const id = Number(rawId);
     if (!Number.isInteger(id) || id <= 0) {
       return NextResponse.json({ error: "Only uploaded photos can be edited" }, { status: 400 });
     }
@@ -52,18 +53,20 @@ export async function PATCH(
       }
     }
 
+    // Build the update data separately so TypeScript can type-check it.
+    const data: Prisma.GalleryUpdateInput = {
+      title,
+      category: existingCategory.name,
+    };
+
+    if (file instanceof File) {
+      data.imageData = Buffer.from(await file.arrayBuffer());
+      data.mimeType = file.type;
+      }
+
     const updated = await prisma.gallery.update({
       where: { id },
-      data: {
-        title,
-        category: existingCategory.name,
-        ...(file instanceof File
-          ? {
-              imageData: new Uint8Array(await file.arrayBuffer()),
-              mimeType: file.type,
-            }
-          : {}),
-      },
+      data,
       select: { id: true, title: true, category: true, createdAt: true },
     });
 
@@ -79,12 +82,10 @@ export async function PATCH(
 }
 
 // DELETE - Delete selected static or uploaded gallery image
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: NextRequest, { params }: RouteContext) {
   try {
-    const id = Number(params.id);
+    const { id: rawId } = await params;
+    const id = Number(rawId);
 
     if (!Number.isInteger(id) || id === 0) {
       return NextResponse.json(

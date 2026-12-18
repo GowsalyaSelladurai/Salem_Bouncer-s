@@ -168,6 +168,9 @@ export const bookingService = {
       throw notFound("No booking matched that reference number and email address.");
     }
 
+    const APPROVED_TRACKING_STATUSES = new Set(["CONFIRMED", "STAFF_ASSIGNED", "COMPLETED"]);
+    const revealSelectedStaff = APPROVED_TRACKING_STATUSES.has(row.status);
+
     ctx.log.info("booking tracked", { referenceNumber: row.referenceNumber, status: row.status });
 
     return {
@@ -184,10 +187,12 @@ export const bookingService = {
       venue: row.venue,
       staffCount: row.staffCount,
       services: row.services.map((s) => s.serviceNameSnapshot),
-      selectedStaff: row.staffSelections.map((s) => ({
-        displayName: s.staffNameSnapshot,
-        consultancyPriceInr: s.consultancyPriceSnapshot,
-      })),
+      selectedStaff: revealSelectedStaff
+        ? row.staffSelections.map((s) => ({
+            displayName: s.staffNameSnapshot,
+            consultancyPriceInr: s.consultancyPriceSnapshot,
+          }))
+        : [],
       selectedPackages: row.packageSelections.map((p) => ({
         name: p.packageNameSnapshot,
         quantity: p.quantity,

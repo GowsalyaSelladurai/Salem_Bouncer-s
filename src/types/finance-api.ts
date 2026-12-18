@@ -168,6 +168,7 @@ export interface AdminFinanceOverviewData {
     displayName: string;
     isActive: boolean;
     commissionPercentOverride: number | null;
+    internalSalaryInr?: number | null;
   }[];
   bookingOptions: {
     id: string;

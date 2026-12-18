@@ -1,4 +1,4 @@
-//src\portals\customer\pages\GalleryPage.tsx
+//src/portals/customer/pages/GalleryPage.tsx
 "use client";
 
 import {
@@ -72,53 +72,6 @@ const getPhotoTitle = (value: unknown, imageUrl?: string): string => {
     : title;
 };
 
-
-const DEMO_IMAGES: GalleryImage[] = [
-  // Keep these six sample images in sync with Admin Gallery's INITIAL_IMAGES.
-  {
-    id: -1,
-    title: "Professional Security Team",
-    category: "Team",
-    url: "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1200",
-    date: "2026-12-01",
-  },
-  {
-    id: -2,
-    title: "Event Security Management",
-    category: "Events",
-    url: "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=1200",
-    date: "2026-12-02",
-  },
-  {
-    id: -3,
-    title: "Security Professionals",
-    category: "Security",
-    url: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=1200",
-    date: "2026-12-03",
-  },
-  {
-    id: -4,
-    title: "Corporate Event",
-    category: "Corporate",
-    url: "https://images.unsplash.com/photo-1511578314322-379afb476865?w=1200",
-    date: "2026-12-04",
-  },
-  {
-    id: -5,
-    title: "Team Coordination",
-    category: "Team",
-    url: "https://images.unsplash.com/photo-1528605248644-14dd04022da1?w=1200",
-    date: "2026-12-05",
-  },
-  {
-    id: -6,
-    title: "Event Management",
-    category: "Events",
-    url: "https://images.unsplash.com/photo-1505236858219-8359eb29e329?w=1200",
-    date: "2026-12-06",
-  },
-];
-
 function CountUp({ value }: { value: number }) {
   const [count, setCount] = useState(0);
 
@@ -147,7 +100,6 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
-
   const [activeImage, setActiveImage] = useState<GalleryImage | null>(null);
 
   const [toast, setToast] = useState<{
@@ -156,9 +108,21 @@ export default function GalleryPage() {
   } | null>(null);
 
   const [mousePosition, setMousePosition] = useState({ x: 50, y: 30 });
+
+  // Advanced 3D tilt & parallax state for Featured Card
+  const heroCardRef = useRef<HTMLDivElement | null>(null);
+  const [heroTilt, setHeroTilt] = useState({
+    rx: 0,
+    ry: 1.5,
+    px: 0,
+    py: 0,
+    gx: 50,
+    gy: 50,
+    hovering: false,
+  });
+
   const divisionTouchX = useRef<number | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -191,21 +155,12 @@ export default function GalleryPage() {
         ? data.categories
         : [];
       const categoryNames = customerCategories.map((item) => item.name);
-      const deletedIds: number[] = Array.isArray(data.deletedStaticIds)
-        ? data.deletedStaticIds.map(Number)
-        : [];
-
       setCategories(categoryNames);
       setActiveCategory((current) =>
         current === "All" || categoryNames.includes(current) ? current : "All"
       );
 
-      // Demo photos are shown only when their category still exists and is visible.
-      const visibleDemoImages = DEMO_IMAGES.filter(
-        (item) => categoryNames.includes(item.category) && !deletedIds.includes(Math.abs(item.id))
-      );
-
-      setImages([...uploadedImages, ...visibleDemoImages]);
+      setImages(uploadedImages);
     } catch (error) {
       console.error(error);
       showToast("Unable to load gallery images", "error");
@@ -240,7 +195,14 @@ export default function GalleryPage() {
   }, [images, activeCategory, search]);
 
   const uploadedCount = images.filter((item) => item.id > 0).length;
-  const featuredImage = filteredImages[0];
+
+  const featuredImage: GalleryImage = {
+    id: -999,
+    title: "",
+    category: "SALEM BOUNCERS",
+    url: "/images/gallery/featured-bouncers.png",
+    date: "",
+  };
 
   const categoryCount = (category: string) =>
     category === "All"
@@ -261,19 +223,18 @@ export default function GalleryPage() {
 
   const divisionIcons: Record<string, typeof Camera> = {
     All: Grid2X2,
-    Events: Shield,
-    Security: Shield,
-    Team: Users,
-    Corporate: Layers3,
-    Others: Sparkles,
+    "Event Security": Shield,
+    "VIP Protection": Crown,
+    "Crowd Control": Users,
+    "Corporate Security": Layers3,
+    "Our Team": Users,
+    "Other Events": Sparkles,
   };
 
-  const divisionCover = (category: string) =>
-    images.find((item) => item.category === category)?.url ||
-    DEMO_IMAGES.find((item) => item.category === category)?.url ||
-    DEMO_IMAGES[0].url;
-
-
+  const divisionCover = (category: string) => {
+    if (category === "All") return images[0]?.url || "";
+    return images.find((item) => item.category === category)?.url || "";
+  };
 
   const moveViewer = useCallback(
     (direction: number) => {
@@ -297,11 +258,45 @@ export default function GalleryPage() {
       if (event.key === "ArrowLeft") moveViewer(-1);
     };
 
+    // Lock page scroll while the viewer is open so the viewer always fits the screen
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [activeImage, moveViewer]);
 
+  const handleHeroPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch" || !heroCardRef.current) return;
+    const rect = heroCardRef.current.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
 
+    setHeroTilt({
+      rx: (0.5 - y) * 12,
+      ry: (x - 0.5) * 14,
+      px: (0.5 - x) * 18,
+      py: (0.5 - y) * 14,
+      gx: x * 100,
+      gy: y * 100,
+      hovering: true,
+    });
+  };
+
+  const handleHeroPointerLeave = () => {
+    setHeroTilt({
+      rx: 0,
+      ry: 1.5,
+      px: 0,
+      py: 0,
+      gx: 50,
+      gy: 50,
+      hovering: false,
+    });
+  };
 
   return (
     <main
@@ -313,10 +308,12 @@ export default function GalleryPage() {
           y: ((event.clientY - rect.top) / rect.height) * 100,
         });
       }}
-      style={{
-        "--mouse-x": `${mousePosition.x}%`,
-        "--mouse-y": `${mousePosition.y}%`,
-      } as React.CSSProperties}
+      style={
+        {
+          "--mouse-x": `${mousePosition.x}%`,
+          "--mouse-y": `${mousePosition.y}%`,
+        } as React.CSSProperties
+      }
     >
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
@@ -345,7 +342,6 @@ export default function GalleryPage() {
             operations, dedicated people and unforgettable moments.
           </p>
 
-
           <div className="hero-actions">
             <div className="hero-note"><Zap size={16} /> Every moment tells a story</div>
           </div>
@@ -353,37 +349,68 @@ export default function GalleryPage() {
           <div className="hero-index"><b>01</b><span /> GALLERY / COLLECTION</div>
         </div>
 
-        <div className="hero-visual">
-          <div className="hero-image-frame">
-            {featuredImage ? (
-              <img src={featuredImage.url} alt={featuredImage.title || featuredImage.category} />
-            ) : (
-              <div className="hero-empty"><ImageIcon size={42} /> No images available</div>
-            )}
-
-            <div className="hero-shade" />
-            <div className="hero-top">
-              <span><Sparkles size={13} /> FEATURED COLLECTION</span>
-              <b>01 / {String(filteredImages.length).padStart(2, "0")}</b>
+        {/* ADVANCED ANIMATED FEATURED GALLERY */}
+        <div
+          className="hero-visual"
+          onPointerMove={handleHeroPointerMove}
+          onPointerLeave={handleHeroPointerLeave}
+        >
+          <div
+            ref={heroCardRef}
+            className={`hero-image-frame ${heroTilt.hovering ? "is-hovering" : ""}`}
+            style={
+              {
+                "--hero-rx": `${heroTilt.rx}deg`,
+                "--hero-ry": `${heroTilt.ry}deg`,
+                "--hero-px": `${heroTilt.px}px`,
+                "--hero-py": `${heroTilt.py}px`,
+                "--hero-gx": `${heroTilt.gx}%`,
+                "--hero-gy": `${heroTilt.gy}%`,
+              } as React.CSSProperties
+            }
+          >
+            <div className="hero-border-glow" />
+            <div className="hero-image-inner">
+              <img
+                src="/images/gallery/featured-bouncers.png"
+                alt="Salem Bouncers Featured Image"
+              />
             </div>
+
+            <div className="hero-sheen" />
+            <div className="hero-glare" />
+            <div className="hero-shade" />
+
 
             {featuredImage && (
               <div className="hero-bottom">
-                <div>
+                <div className="hero-bottom-meta">
                   <small>{featuredImage.category}</small>
                   {featuredImage.title && <h3>{featuredImage.title}</h3>}
                 </div>
-                <button onClick={() => setActiveImage(featuredImage)}>
+                <button
+                  onClick={() => setActiveImage(featuredImage)}
+                  aria-label="Open featured image"
+                >
                   <ArrowUpRight size={22} />
                 </button>
               </div>
             )}
           </div>
 
-          <div className="floating-sticker">
+          <div
+            className="floating-sticker"
+            style={
+              {
+                "--sticker-x": `${heroTilt.px * -0.9}px`,
+                "--sticker-y": `${heroTilt.py * -0.9}px`,
+              } as React.CSSProperties
+            }
+          >
             <div><Crown size={20} /></div>
             <section><b>PROFESSIONAL</b><span>IN EVERY FRAME</span></section>
           </div>
+
           <div className="visual-watermark">SB.</div>
           <div className="orbit orbit-one" />
           <div className="orbit orbit-two" />
@@ -394,7 +421,7 @@ export default function GalleryPage() {
         {[
           { label: "TOTAL PHOTOS", value: images.length, icon: Grid2X2 },
           { label: "ADMIN-ADDED PHOTOS", value: uploadedCount, icon: CloudUpload },
-          { label: "CATEGORIES", value: categoryOptions.length - 1, icon: Layers3 },
+          { label: "CATEGORIES", value: Math.max(0, categoryOptions.length - 1), icon: Layers3 },
         ].map((stat, index) => {
           const Icon = stat.icon;
           return (
@@ -473,7 +500,11 @@ export default function GalleryPage() {
                   aria-pressed={isActive}
                   tabIndex={visible ? 0 : -1}
                 >
-                  <img src={divisionCover(category)} alt="" loading="lazy" />
+                  {divisionCover(category) ? (
+                    <img src={divisionCover(category)} alt="" loading="lazy" />
+                  ) : (
+                    <span className="division-card-empty"><Icon size={34} /></span>
+                  )}
                   <span className="division-card-shade" />
                   <span className="division-card-top"><Icon size={19} /><b>{String(index + 1).padStart(2, "0")}</b></span>
                   <span className="division-card-copy">
@@ -598,27 +629,39 @@ export default function GalleryPage() {
         <span>© 2026 SALEM BOUNCERS</span>
       </footer>
 
-
-
       {activeImage && (
-        <div className="viewer-backdrop" onClick={() => setActiveImage(null)}>
+        <div
+          className="viewer-backdrop"
+          onClick={() => setActiveImage(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image viewer"
+        >
           <div className="viewer-content" onClick={(event) => event.stopPropagation()}>
             <div className="viewer-topbar">
-              <div>
+              <div className="viewer-title">
                 <span>{activeImage.category}</span>
                 {activeImage.title && <h3>{activeImage.title}</h3>}
               </div>
-              <button className="viewer-close" onClick={() => setActiveImage(null)}><X size={23} /></button>
+              <button
+                className="viewer-close"
+                onClick={() => setActiveImage(null)}
+                aria-label="Close image viewer"
+              >
+                <X size={23} />
+              </button>
             </div>
 
             <div className="viewer-image-wrap">
-              <button className="viewer-arrow viewer-prev" onClick={() => moveViewer(-1)}><ChevronLeft size={27} /></button>
+              <button className="viewer-arrow viewer-prev" onClick={() => moveViewer(-1)} aria-label="Previous image"><ChevronLeft size={27} /></button>
               <img src={activeImage.url} alt={activeImage.title || activeImage.category} />
-              <button className="viewer-arrow viewer-next" onClick={() => moveViewer(1)}><ChevronRight size={27} /></button>
+              <button className="viewer-arrow viewer-next" onClick={() => moveViewer(1)} aria-label="Next image"><ChevronRight size={27} /></button>
             </div>
 
             <div className="viewer-footer">
-              <span>{filteredImages.findIndex((item) => item.id === activeImage.id) + 1} / {filteredImages.length}</span>
+              <span>
+                {Math.max(1, filteredImages.findIndex((item) => item.id === activeImage.id) + 1)} / {Math.max(1, filteredImages.length)}
+              </span>
               <span>SALEM BOUNCERS GALLERY</span>
             </div>
           </div>
@@ -698,7 +741,7 @@ export default function GalleryPage() {
         }
 
         .gallery-header {
-          min-height: 88px;
+          min-height: 80px;
           display: flex;
           justify-content: space-between;
           align-items: center;
@@ -753,7 +796,7 @@ export default function GalleryPage() {
           animation: pulse 2s infinite;
         }
 
-        .header-upload, .primary-button, .banner-content + button {
+        .primary-button {
           min-height: 45px;
           padding: 0 17px;
           border: 0;
@@ -768,17 +811,18 @@ export default function GalleryPage() {
           font-weight: 900;
           transition: .3s cubic-bezier(.2,.8,.2,1);
         }
-        .header-upload:hover, .primary-button:hover {
+        .primary-button:hover {
           transform: translateY(-4px);
           box-shadow: 0 12px 25px rgba(220,183,35,.28);
         }
 
+        /* Reduced top spacing above the featured image */
         .hero-section {
           display: grid;
           grid-template-columns: .95fr 1.05fr;
           align-items: center;
           gap: 7%;
-          padding: 75px 0 85px;
+          padding: 20px 0 65px;
         }
         .hero-copy { animation: revealUp .9s both; }
         .eyebrow, .section-eyebrow {
@@ -829,57 +873,222 @@ export default function GalleryPage() {
         .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 22px; margin-top: 31px; }
         .hero-note { display: flex; align-items: center; gap: 9px; color: #858781; font-size: 11px; font-weight: 700; }
         .hero-note svg { color: #a58a1d; }
-        .hero-index { margin-top: 70px; display: flex; align-items: center; gap: 12px; color: #a1a29c; font-size: 9px; font-weight: 900; letter-spacing: 2px; }
+        .hero-index { margin-top: 55px; display: flex; align-items: center; gap: 12px; color: #a1a29c; font-size: 9px; font-weight: 900; letter-spacing: 2px; }
         .hero-index b { color: #333; font-family: var(--font-space); font-size: 15px; }
         .hero-index span { width: 42px; height: 1px; background: #c8c8c0; }
 
-        .hero-visual { min-width: 0; position: relative; animation: revealUp 1s .15s both; }
+        /* ADVANCED FEATURED GALLERY STYLES */
+        .hero-visual {
+          min-width: 0;
+          position: relative;
+          perspective: 1400px;
+          animation: revealUp 1s .15s both;
+        }
         .hero-image-frame {
           height: 440px;
           position: relative;
           overflow: hidden;
           border-radius: 27px;
-          background: #deded8;
-          box-shadow: 0 28px 65px rgba(39,39,35,.16);
-          transform: rotate(1.3deg);
-          transition: transform .6s cubic-bezier(.2,.8,.2,1);
+          background: #1f201e;
+          box-shadow: 0 32px 75px rgba(25,25,20,.22), 0 0 0 1px rgba(245,204,40,.22);
+          transform-style: preserve-3d;
+          transform: rotateX(var(--hero-rx, 0deg)) rotateY(var(--hero-ry, 1.5deg)) rotate(1.1deg);
+          transition: transform .45s cubic-bezier(.16,1,.3,1), box-shadow .45s ease;
+          will-change: transform;
         }
-        .hero-image-frame:hover { transform: rotate(0) translateY(-6px); }
-        .hero-image-frame > img { width: 100%; height: 100%; object-fit: cover; transition: transform 1s; }
-        .hero-image-frame:hover > img { transform: scale(1.06); }
-        .hero-empty { width: 100%; height: 100%; display: grid; place-items: center; color: #777; }
-        .hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg,rgba(0,0,0,.18),transparent 35%,rgba(0,0,0,.72)); }
-        .hero-top { position: absolute; top: 22px; left: 23px; right: 23px; display: flex; justify-content: space-between; align-items: center; color: white; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
-        .hero-top span { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 30px; color: #272727; background: var(--yellow); }
-        .hero-bottom { position: absolute; left: 28px; right: 28px; bottom: 27px; display: flex; align-items: end; justify-content: space-between; color: white; }
-        .hero-bottom small { color: var(--yellow); font-size: 10px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; }
-        .hero-bottom h3 { margin: 8px 0 0; font-family: var(--font-space); font-size: 25px; }
-        .hero-bottom button { width: 48px; height: 48px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--yellow); transition: .3s; }
-        .hero-bottom button:hover { transform: rotate(45deg) scale(1.08); }
+        .hero-image-frame.is-hovering {
+          transition: transform .12s ease-out, box-shadow .35s ease;
+          box-shadow:
+            0 40px 95px rgba(20,20,16,.32),
+            0 0 40px rgba(245,204,40,.18),
+            0 0 0 1.5px rgba(245,204,40,.55);
+        }
+        .hero-border-glow {
+          position: absolute;
+          inset: -2px;
+          z-index: 4;
+          border-radius: 29px;
+          pointer-events: none;
+          padding: 2px;
+          background: linear-gradient(
+            125deg,
+            rgba(245,204,40,.9),
+            transparent 35%,
+            rgba(255,255,255,.55) 50%,
+            transparent 65%,
+            rgba(245,204,40,.85)
+          );
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          opacity: .55;
+          animation: borderPulse 4.5s ease-in-out infinite alternate;
+        }
+        .hero-image-inner {
+          position: absolute;
+          inset: -22px;
+          transform: translate3d(var(--hero-px, 0px), var(--hero-py, 0px), 0);
+          transition: transform .25s ease-out;
+          will-change: transform;
+        }
+        .hero-image-inner > img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          animation: kenBurns 18s ease-in-out infinite alternate;
+          transition: filter .5s ease;
+        }
+        .hero-image-frame.is-hovering .hero-image-inner > img {
+          filter: contrast(1.06) saturate(1.12);
+        }
+        .hero-sheen {
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          pointer-events: none;
+          background: linear-gradient(
+            110deg,
+            transparent 25%,
+            rgba(255,255,255,.22) 48%,
+            rgba(245,204,40,.14) 52%,
+            transparent 75%
+          );
+          transform: translateX(-140%);
+          animation: sheenSweep 6.5s cubic-bezier(.4,0,.2,1) infinite;
+        }
+        .hero-glare {
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          pointer-events: none;
+          opacity: 0;
+          background: radial-gradient(
+            420px circle at var(--hero-gx, 50%) var(--hero-gy, 50%),
+            rgba(255,244,180,.28),
+            transparent 65%
+          );
+          transition: opacity .35s ease;
+        }
+        .hero-image-frame.is-hovering .hero-glare {
+          opacity: 1;
+        }
+        .hero-shade {
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          background: linear-gradient(180deg, rgba(0,0,0,.25), transparent 36%, rgba(0,0,0,.78));
+        }
+        .hero-top {
+          position: absolute;
+          z-index: 5;
+          top: 22px;
+          left: 23px;
+          right: 23px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          color: white;
+          font-size: 9px;
+          font-weight: 900;
+          letter-spacing: 1px;
+        }
+        .featured-badge {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 9px 13px;
+          border-radius: 30px;
+          color: #20201c;
+          background: var(--yellow);
+          box-shadow: 0 8px 20px rgba(245,204,40,.35);
+          animation: badgeFloat 3.5s ease-in-out infinite;
+        }
+        .badge-sparkle {
+          animation: twinkle 2.4s ease-in-out infinite;
+        }
+        .featured-counter {
+          padding: 7px 11px;
+          border-radius: 20px;
+          background: rgba(0,0,0,.42);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255,255,255,.18);
+          letter-spacing: 1.4px;
+        }
+        .hero-bottom {
+          position: absolute;
+          z-index: 5;
+          left: 28px;
+          right: 28px;
+          bottom: 27px;
+          display: flex;
+          align-items: end;
+          justify-content: space-between;
+          color: white;
+        }
+        .hero-bottom-meta small {
+          display: inline-block;
+          color: var(--yellow);
+          font-size: 10px;
+          font-weight: 900;
+          letter-spacing: 1.8px;
+          text-transform: uppercase;
+          text-shadow: 0 2px 10px rgba(0,0,0,.45);
+        }
+        .hero-bottom h3 {
+          margin: 8px 0 0;
+          font-family: var(--font-space);
+          font-size: 25px;
+        }
+        .hero-bottom button {
+          width: 50px;
+          height: 50px;
+          border: 0;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          color: #1e1f1c;
+          background: var(--yellow);
+          box-shadow: 0 10px 26px rgba(245,204,40,.4);
+          transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s ease;
+        }
+        .hero-bottom button:hover {
+          transform: rotate(45deg) scale(1.12);
+          box-shadow: 0 14px 32px rgba(245,204,40,.6);
+        }
         .floating-sticker {
           position: absolute;
-          z-index: 2;
+          z-index: 6;
           left: -35px;
           bottom: 50px;
           display: flex;
           align-items: center;
           gap: 12px;
           padding: 14px 18px;
-          border: 1px solid rgba(0,0,0,.04);
+          border: 1px solid rgba(255,255,255,.7);
           border-radius: 15px;
-          background: rgba(255,255,255,.9);
-          backdrop-filter: blur(15px);
-          box-shadow: 0 14px 35px rgba(0,0,0,.1);
-          animation: float 4s ease-in-out infinite;
+          background: rgba(255,255,255,.92);
+          backdrop-filter: blur(18px);
+          box-shadow: 0 18px 42px rgba(0,0,0,.14);
+          transform: translate3d(var(--sticker-x, 0px), var(--sticker-y, 0px), 30px);
+          transition: transform .2s ease-out;
+          animation: float 4.2s ease-in-out infinite;
         }
-        .floating-sticker > div { width: 39px; height: 39px; border-radius: 11px; display: grid; place-items: center; color: #8e7618; background: var(--yellow-soft); }
+        .floating-sticker > div {
+          width: 39px;
+          height: 39px;
+          border-radius: 11px;
+          display: grid;
+          place-items: center;
+          color: #8e7618;
+          background: var(--yellow-soft);
+        }
         .floating-sticker b, .floating-sticker span { display: block; }
         .floating-sticker b { font-size: 10px; letter-spacing: 1px; }
         .floating-sticker span { margin-top: 4px; color: #969790; font-size: 8px; letter-spacing: 1.2px; }
         .visual-watermark { position: absolute; z-index: -1; right: -25px; bottom: -53px; color: rgba(40,40,35,.06); font-family: var(--font-space); font-size: 115px; font-weight: 800; }
         .orbit { position: absolute; z-index: -1; border: 1px solid rgba(205,174,43,.35); border-radius: 50%; pointer-events: none; }
-        .orbit-one { width: 100px; height: 100px; top: -32px; right: -25px; animation: orbit 18s linear infinite; }
-        .orbit-two { width: 55px; height: 55px; top: -12px; right: -3px; border-style: dashed; animation: orbit 12s linear infinite reverse; }
+        .orbit-one { width: 108px; height: 108px; top: -35px; right: -28px; animation: orbit 18s linear infinite; }
+        .orbit-two { width: 58px; height: 58px; top: -13px; right: -4px; border-style: dashed; animation: orbit 12s linear infinite reverse; }
 
         .stats-section { display: grid; grid-template-columns: repeat(4,1fr); gap: 15px; margin-bottom: 110px; }
         .stat-card {
@@ -925,6 +1134,7 @@ export default function GalleryPage() {
         .division-stage { position: relative; z-index: 1; height: 340px; max-width: 1050px; margin: 0 auto; perspective: 1200px; touch-action: pan-y; }
         .division-card { width: min(330px,38vw); height: 285px; position: absolute; left: 50%; top: 22px; padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.55); border-radius: 20px; color: white; text-align: left; background: #292b27; box-shadow: 0 20px 42px rgba(30,30,25,.2); transform: translateX(calc(-50% + var(--division-offset) * 205px)) scale(var(--division-scale)) rotateY(calc(var(--division-offset) * -11deg)); transform-origin: center center; transition: transform .75s cubic-bezier(.2,.8,.2,1),opacity .55s,filter .55s,box-shadow .55s; cursor: pointer; }
         .division-card img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; transition: transform 1s cubic-bezier(.2,.8,.2,1),filter .6s; }
+        .division-card-empty { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,223,101,.72); background: linear-gradient(145deg,#34362f,#20221e); }
         .division-card:hover img,.division-card.active img { transform: scale(1.09); }
         .division-card.active { border: 2px solid #f3d34d; box-shadow: 0 0 0 5px rgba(243,211,77,.16),0 25px 65px rgba(32,30,17,.27); filter: saturate(1.12); }
         .division-card-shade { position: absolute; inset: 0; background: linear-gradient(180deg,rgba(0,0,0,.36),transparent 35%,rgba(0,0,0,.82)); }
@@ -953,24 +1163,6 @@ export default function GalleryPage() {
         .gallery-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 17px; margin-bottom: 30px; }
         .toolbar-label { color: #a0a097; font-size: 9px; font-weight: 900; letter-spacing: 1.4px; }
         .toolbar-label strong { margin-left: 7px; color: #484a43; }
-        .category-button {
-          min-height: 37px;
-          padding: 0 12px;
-          border: 1px solid #e2e2dc;
-          border-radius: 9px;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          color: #737570;
-          background: rgba(255,255,255,.85);
-          font-size: 10px;
-          font-weight: 800;
-          transition: .25s;
-        }
-        .category-button span { color: #a1a29c; font-size: 9px; }
-        .category-button:hover { border-color: #dfc34a; transform: translateY(-3px); }
-        .category-button.active { border-color: var(--yellow); color: #292929; background: var(--yellow); box-shadow: 0 6px 17px rgba(220,183,35,.2); }
-        .category-button.active span { color: #5e501a; }
         .search-box { width: 230px; height: 41px; padding: 0 12px; border: 1px solid #e3e3dd; border-radius: 10px; display: flex; align-items: center; gap: 9px; color: #9a9b95; background: rgba(255,255,255,.9); transition: .25s; }
         .search-box:focus-within { border-color: #d9bb3a; box-shadow: 0 0 0 4px rgba(245,204,40,.13); }
         .search-box input { width: 100%; min-width: 0; border: 0; outline: 0; color: #333; background: transparent; font-size: 11px; }
@@ -1021,8 +1213,6 @@ export default function GalleryPage() {
         .banner-content h2 { margin: 14px 0 10px; font-family: var(--font-space); font-size: clamp(35px,4vw,49px); line-height: 1; letter-spacing: -2px; }
         .banner-content h2 em { color: #6f5c16; font-style: normal; }
         .banner-content p { max-width: 380px; margin: 0; color: #62541f; font-size: 12px; line-height: 1.7; }
-        .bottom-banner > button { min-height: 50px; position: relative; z-index: 1; padding: 0 18px; border: 0; border-radius: 11px; display: flex; align-items: center; gap: 10px; color: white; background: #292b2b; font-size: 11px; font-weight: 900; transition: .3s; }
-        .bottom-banner > button:hover { transform: translateY(-4px); box-shadow: 0 10px 20px rgba(0,0,0,.17); }
         .banner-orb { position: absolute; width: 350px; height: 350px; top: -160px; right: 20%; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; }
         .banner-sparkle { position: absolute; right: 28%; top: 50%; color: rgba(255,255,255,.2); transform: translateY(-50%) rotate(-15deg); animation: slowSpin 25s linear infinite; }
 
@@ -1030,87 +1220,74 @@ export default function GalleryPage() {
         .gallery-footer > div { display: flex; align-items: center; gap: 8px; color: #333; font-family: var(--font-space); font-size: 11px; }
         .gallery-footer > div svg { color: #a68d21; }
 
-        .modal-backdrop { position: fixed; z-index: 100; inset: 0; padding: 20px; display: grid; place-items: center; background: rgba(30,31,29,.55); backdrop-filter: blur(12px); animation: fadeIn .2s ease; }
-        .upload-modal,.delete-modal { width: min(100%,530px); max-height: 90vh; overflow-y: auto; padding: 29px; border: 1px solid rgba(255,255,255,.7); border-radius: 23px; background: rgba(255,255,255,.97); box-shadow: 0 30px 100px rgba(0,0,0,.25); animation: modalIn .35s cubic-bezier(.2,.8,.2,1); }
-        .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 23px; }
-        .modal-eyebrow { display: flex; align-items: center; justify-content: center; gap: 7px; color: #9e8521; font-size: 9px; font-weight: 900; letter-spacing: 1.7px; }
-        .modal-header h2,.delete-modal h2 { margin: 9px 0 5px; font-family: var(--font-space); font-size: 29px; letter-spacing: -1px; }
-        .modal-header h2 span { color: #c3a326; }
-        .modal-header p { margin: 0; color: #898a84; font-size: 11px; }
-        .modal-close { width: 36px; height: 36px; border: 0; border-radius: 10px; display: grid; place-items: center; color: #555; background: #f1f1ed; transition: .2s; }
-        .modal-close:hover { color: #222; background: var(--yellow); transform: rotate(90deg); }
-        .drop-zone { min-height: 190px; padding: 22px; border: 1.5px dashed #d8d8ce; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #fafaf7; cursor: pointer; transition: .25s; }
-        .drop-zone:hover,.drop-zone.drag-active { border-color: #d5b52e; background: #fffbea; transform: scale(1.01); }
-        .drop-icon { width: 49px; height: 49px; border-radius: 15px; display: grid; place-items: center; color: #7f6916; background: #fff0a8; }
-        .drop-zone h3 { margin: 13px 0 6px; font-family: var(--font-space); font-size: 15px; line-height: 1.5; }
-        .drop-zone h3 span { color: #a68c20; }
-        .drop-zone p { margin: 0; color: #999a93; font-size: 9px; }
-        .drop-zone > b { margin-top: 13px; padding: 8px 12px; border-radius: 8px; display: flex; align-items: center; gap: 7px; color: #38372e; background: var(--yellow); font-size: 10px; }
-        .form-field { margin-top: 19px; }
-        .form-field label { display: block; margin-bottom: 8px; color: #777970; font-size: 9px; font-weight: 900; letter-spacing: 1.2px; }
-        .form-field input,.form-field select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid #e5e5de; border-radius: 9px; outline: 0; color: #333; background: #fbfbf9; font-size: 11px; transition: .2s; }
-        .form-field input:focus,.form-field select:focus { border-color: #d8bd40; box-shadow: 0 0 0 3px rgba(245,204,40,.13); }
-        .preview-section { margin-top: 22px; }
-        .preview-heading { display: flex; justify-content: space-between; margin-bottom: 11px; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
-        .preview-heading strong { color: #a28a24; letter-spacing: 0; }
-        .preview-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; }
-        .preview-item { min-width: 0; position: relative; }
-        .preview-item img { width: 100%; height: 76px; border-radius: 9px; object-fit: cover; }
-        .preview-item button { width: 22px; height: 22px; position: absolute; top: 5px; right: 5px; border: 0; border-radius: 50%; display: grid; place-items: center; color: white; background: rgba(30,30,30,.75); }
-        .preview-item span { display: block; margin-top: 5px; overflow: hidden; color: #777; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-        .modal-actions,.delete-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px; }
-        .cancel-button,.submit-button,.delete-confirm-button { min-height: 43px; padding: 0 16px; border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 10px; font-weight: 900; transition: .2s; }
-        .cancel-button { color: #555; background: #f0f0ec; }
-        .cancel-button:hover { background: #e5e5df; }
-        .submit-button { color: #262626; background: var(--yellow); }
-        .submit-button:hover { box-shadow: 0 7px 17px rgba(220,183,35,.2); transform: translateY(-2px); }
-        .spinner { width: 15px; height: 15px; border: 2px solid rgba(0,0,0,.2); border-top-color: #222; border-radius: 50%; animation: spin .7s linear infinite; }
-
-        .delete-modal { width: min(100%,390px); padding: 32px; text-align: center; }
-        .delete-icon { width: 60px; height: 60px; margin: 0 auto 19px; border-radius: 19px; display: grid; place-items: center; color: #c64b3e; background: #fff0ed; }
-        .delete-modal h2 { font-size: 25px; }
-        .delete-modal p { margin: 10px 0 0; color: #82837d; font-size: 11px; line-height: 1.8; }
-        .delete-modal p strong { color: #333; }
-        .delete-actions { margin-top: 24px; }
-        .delete-actions > button { flex: 1; }
-        .delete-confirm-button { color: white; background: #d64e42; }
-        .delete-confirm-button:hover { background: #b83b31; }
-
-        /*
-         * The customer site has its own fixed navigation header.
-         * Keep the lightbox content below that header instead of allowing
-         * the title / close button to slide underneath it.
-         */
+        /* ===== IMAGE VIEWER (fits any screen, close button always visible) ===== */
         .viewer-backdrop {
-          --sb-site-header-height: 64px;
           position: fixed;
           z-index: 110;
           inset: 0;
-          padding: calc(var(--sb-site-header-height) + 4px) 25px 6px;
-          display: grid;
-          place-items: start center;
-          overflow-y: auto;
+          width: 100%;
+          height: 100vh;
+          height: 100dvh;
+          padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
           background: rgba(27,28,27,.95);
           backdrop-filter: blur(12px);
           animation: fadeIn .2s;
         }
         .viewer-content {
-          width: min(100%,1100px);
-          min-width: 0;
-          margin: 0 auto;
+          width: min(100%, 1100px);
+          max-height: 100%;
+          height: 100%;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
         }
-        .viewer-topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 42px; margin-bottom: 8px; color: white; }
+        .viewer-topbar {
+          flex: 0 0 auto;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 14px;
+          margin-bottom: 12px;
+          color: white;
+        }
+        .viewer-title { min-width: 0; }
         .viewer-topbar span { color: var(--yellow); font-size: 9px; font-weight: 900; letter-spacing: 1.6px; text-transform: uppercase; }
-        .viewer-topbar h3 { margin: 5px 0 0; font-family: var(--font-space); font-size: 19px; }
-        .viewer-close { width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; display: grid; place-items: center; color: white; background: rgba(255,255,255,.08); transition: .2s; }
-        .viewer-close:hover { color: #222; background: var(--yellow); transform: rotate(90deg); }
-        .viewer-image-wrap { height: min(680px, 68vh, calc(100dvh - var(--sb-site-header-height) - 92px)); min-height: 180px; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; border-radius: 15px; background: #171818; }
+        .viewer-topbar h3 { margin: 5px 0 0; font-family: var(--font-space); font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .viewer-close {
+          width: 44px;
+          height: 44px;
+          flex: 0 0 auto;
+          border: 0;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          color: #1e1f1c;
+          background: var(--yellow);
+          box-shadow: 0 8px 22px rgba(0,0,0,.35);
+          transition: .2s;
+        }
+        .viewer-close:hover { background: #fff; transform: rotate(90deg); }
+        .viewer-image-wrap {
+          flex: 1 1 auto;
+          min-height: 0;
+          position: relative;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          overflow: hidden;
+          border-radius: 15px;
+          background: #171818;
+        }
         .viewer-image-wrap img { width: 100%; height: 100%; object-fit: contain; }
         .viewer-arrow { width: 46px; height: 46px; position: absolute; z-index: 2; top: 50%; border: 0; border-radius: 50%; display: grid; place-items: center; color: #222; background: var(--yellow); transform: translateY(-50%); transition: .2s; }
         .viewer-arrow:hover { transform: translateY(-50%) scale(1.1); }
         .viewer-prev { left: 18px; }
         .viewer-next { right: 18px; }
-        .viewer-footer { min-height: 55px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: rgba(255,255,255,.6); font-size: 9px; font-weight: 900; letter-spacing: 1px; }
+        .viewer-footer { flex: 0 0 auto; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: rgba(255,255,255,.6); font-size: 9px; font-weight: 900; letter-spacing: 1px; }
 
         .toast { position: fixed; z-index: 150; right: 25px; bottom: 25px; min-height: 52px; padding: 0 17px; border: 1px solid #e9e9e1; border-radius: 13px; display: flex; align-items: center; gap: 11px; color: #333; background: white; box-shadow: 0 12px 35px rgba(0,0,0,.12); font-size: 11px; font-weight: 800; animation: toastIn .3s; }
         .toast > span { width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; color: #333; background: var(--yellow); }
@@ -1118,7 +1295,12 @@ export default function GalleryPage() {
 
         @keyframes revealUp { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes cardEnter { from { opacity: 0; transform: translateY(25px) scale(.97); } to { opacity: 1; } }
-        @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes float { 0%,100% { transform: translate3d(var(--sticker-x,0px),var(--sticker-y,0px),30px) translateY(0); } 50% { transform: translate3d(var(--sticker-x,0px),var(--sticker-y,0px),30px) translateY(-10px); } }
+        @keyframes badgeFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        @keyframes twinkle { 0%,100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.25) rotate(18deg); } }
+        @keyframes kenBurns { from { transform: scale(1); } to { transform: scale(1.1); } }
+        @keyframes sheenSweep { 0%, 60% { transform: translateX(-140%); } 100% { transform: translateX(140%); } }
+        @keyframes borderPulse { from { opacity: .4; } to { opacity: .9; } }
         @keyframes iconFloat { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-3deg); } }
         @keyframes pulse { 0%,100% { box-shadow: 0 0 0 4px rgba(142,182,108,.15); } 50% { box-shadow: 0 0 0 8px rgba(142,182,108,.03); } }
         @keyframes ambientFloat { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-35px,45px,0) scale(1.15); } }
@@ -1126,9 +1308,7 @@ export default function GalleryPage() {
         @keyframes slowSpin { to { transform: translateY(-50%) rotate(345deg); } }
         @keyframes shimmer { to { background-position: -200% 0; } }
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes modalIn { from { opacity: 0; transform: translateY(22px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
         @keyframes toastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes spin { to { transform: rotate(360deg); } }
 
         @media (min-width:1500px) {
           .gallery-page { padding-left: max(5.5%,calc((100% - 1450px)/2)); padding-right: max(5.5%,calc((100% - 1450px)/2)); }
@@ -1140,18 +1320,17 @@ export default function GalleryPage() {
           .division-card { height: 250px; }
 
           .gallery-page { padding-left: 4%; padding-right: 4%; }
-          .hero-section { gap: 5%; }
+          .hero-section { gap: 5%; padding-top: 16px; }
           .hero-image-frame { height: 380px; }
           .stats-section { grid-template-columns: repeat(2,1fr); margin-bottom: 85px; }
           .masonry-grid { gap: 13px; }
         }
 
         @media (max-width:760px) {
-          .gallery-header { min-height: 75px; }
+          .gallery-header { min-height: 70px; }
           .header-right { gap: 10px; }
           .live-indicator { display: none; }
-          .header-upload { height: 39px; padding: 0 11px; }
-          .hero-section { grid-template-columns: 1fr; gap: 48px; padding: 55px 0 65px; }
+          .hero-section { grid-template-columns: 1fr; gap: 40px; padding: 18px 0 55px; }
           .hero-copy h1 { font-size: clamp(45px,10vw,67px); letter-spacing: -2.5px; }
           .hero-index { margin-top: 38px; }
           .hero-image-frame { height: 360px; transform: none; }
@@ -1164,7 +1343,6 @@ export default function GalleryPage() {
           .section-heading { align-items: flex-start; }
           .collection-count { display: none; }
           .gallery-toolbar { align-items: stretch; }
-          .category-list { width: 100%; }
           .search-box { width: 100%; }
           .masonry-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: 125px; gap: 11px; }
           .card-0,.card-2,.card-4 { grid-row: span 3; }
@@ -1172,7 +1350,6 @@ export default function GalleryPage() {
           .card-bottom { right: 12px; bottom: 13px; }
           .card-bottom i { width: 29px; height: 29px; }
           .bottom-banner { min-height: 300px; padding: 30px; flex-direction: column; align-items: flex-start; justify-content: center; }
-          .banner-content + button { margin-top: 7px; }
           .gallery-footer { min-height: 90px; flex-wrap: wrap; justify-content: center; text-align: center; padding: 20px 0; }
           .gallery-footer > span { width: 100%; }
         }
@@ -1182,9 +1359,8 @@ export default function GalleryPage() {
           .brand-name { font-size: 11px; }
           .brand-subtitle { font-size: 8px; }
           .brand-icon { width: 38px; height: 38px; }
-          .header-upload { width: 40px; justify-content: center; padding: 0; }
-          .header-upload span { display: none; }
-          .hero-section { padding-top: 43px; }
+          .gallery-header { min-height: 64px; }
+          .hero-section { padding-top: 12px; }
           .hero-copy > p { font-size: 13px; }
           .hero-image-frame { height: 290px; border-radius: 18px; }
           .hero-bottom { left: 17px; right: 17px; bottom: 18px; }
@@ -1200,11 +1376,7 @@ export default function GalleryPage() {
           .stat-arrow { display: none; }
           .section-heading h2 { font-size: 35px; }
           .section-heading p { font-size: 11px; }
-          .category-list { gap: 6px; }
-          .category-button { min-height: 33px; padding: 0 9px; font-size: 9px; }
           .masonry-grid { grid-auto-rows: 100px; gap: 8px; }
-          .card-bottom h3 { font-size: 11px; }
-          .card-bottom small { font-size: 8px; }
           .card-top { top: 10px; left: 9px; right: 9px; }
           .card-top span { padding: 6px 7px; font-size: 7px; }
           .card-top b { font-size: 9px; }
@@ -1212,22 +1384,27 @@ export default function GalleryPage() {
           .card-bottom i svg { width: 15px; }
           .bottom-banner { padding: 25px 20px; }
           .banner-content h2 { font-size: 38px; }
-          .upload-modal { padding: 20px; }
-          .preview-grid { grid-template-columns: repeat(3,1fr); }
-          .modal-actions { flex-direction: column-reverse; }
-          .modal-actions button { width: 100%; }
-          .viewer-backdrop { --sb-site-header-height: 64px; padding: calc(var(--sb-site-header-height) + 3px) 12px 6px; }
-          .viewer-topbar { min-height: 38px; margin-bottom: 7px; }
-          .viewer-image-wrap { height: min(60vh, calc(100dvh - var(--sb-site-header-height) - 88px)); min-height: 170px; }
+          .viewer-backdrop { padding-left: 10px; padding-right: 10px; }
+          .viewer-topbar { margin-bottom: 8px; }
+          .viewer-topbar h3 { font-size: 16px; }
+          .viewer-close { width: 40px; height: 40px; }
           .viewer-arrow { width: 36px; height: 36px; }
           .viewer-prev { left: 8px; }
           .viewer-next { right: 8px; }
-          .viewer-footer { font-size: 7px; }
+          .viewer-footer { min-height: 38px; font-size: 7px; }
           .toast { left: 15px; right: 15px; bottom: 15px; }
         }
 
+        /* Short screens / phones in landscape */
+        @media (max-height:520px) {
+          .viewer-topbar { margin-bottom: 6px; }
+          .viewer-topbar h3 { display: none; }
+          .viewer-footer { min-height: 30px; }
+          .viewer-close { width: 38px; height: 38px; }
+        }
+
         @media (hover:none) {
-          .gallery-card { transform: none !important; }
+          .gallery-card, .hero-image-frame { transform: none !important; }
         }
 
         @media (max-width: 600px) {
@@ -1254,65 +1431,6 @@ export default function GalleryPage() {
             scroll-behavior: auto !important;
             transition-duration: .01ms !important;
           }
-        }
-
-        /* DEVICE-ADAPTIVE LAYOUT: customer gallery */
-        .gallery-page { width:100%; min-width:0; padding-inline:clamp(14px,5.5vw,5.5%); font-size:clamp(13px,.9vw,16px); }
-        .gallery-page :is(section,article,div,header,footer) { min-width:0; }
-        .gallery-page img { max-width:100%; }
-        .gallery-page :is(button,input,select,textarea) { max-width:100%; }
-        .gallery-page :is(h1,h2,h3,p,span,strong) { overflow-wrap:anywhere; }
-        .gallery-page .hero-copy h1 { font-size:clamp(34px,5.6vw,78px); letter-spacing:clamp(-4px,-.25vw,-1px); }
-        .gallery-page .hero-section { gap:clamp(22px,5vw,7%); padding-block:clamp(36px,6vw,75px); }
-        .gallery-page .hero-image-frame { height:clamp(230px,37vw,440px); }
-        .gallery-page .masonry-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); grid-auto-rows:clamp(90px,10vw,125px); gap:clamp(10px,1.4vw,18px); }
-        .gallery-page .division-card { max-width:calc(100vw - 40px); }
-        .gallery-page .viewer-image-wrap { max-width:100%; }
-        .gallery-page .viewer-image-wrap img { max-width:100%; max-height:calc(100dvh - 150px); object-fit:contain; }
-        @media (max-width:900px) {
-          .gallery-page .hero-section { grid-template-columns:minmax(0,1fr); }
-          .gallery-page .hero-visual { width:100%; }
-          .gallery-page .hero-image-frame { height:clamp(250px,55vw,420px); }
-          .gallery-page .header-right { gap:12px; }
-          .gallery-page .masonry-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-        }
-        @media (max-width:640px) {
-          .gallery-page { padding-inline:14px; }
-          .gallery-page .gallery-header { min-height:64px; gap:10px; flex-wrap:wrap; padding-block:8px; }
-          .gallery-page .brand-mark { gap:8px; }
-          .gallery-page .brand-icon { width:36px; height:36px; border-radius:11px; }
-          .gallery-page .brand-name { font-size:clamp(11px,3.2vw,14px); letter-spacing:.7px; }
-          .gallery-page .header-right { width:100%; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-          .gallery-page .live-indicator { font-size:9px; }
-          .gallery-page .header-upload,.gallery-page .primary-button { min-height:40px; padding-inline:12px; font-size:10px; }
-          .gallery-page .hero-section { padding-block:30px 38px; gap:24px; }
-          .gallery-page .hero-copy h1 { margin-block:16px 12px; font-size:clamp(34px,10vw,48px); letter-spacing:-1.8px; }
-          .gallery-page .hero-copy > p { font-size:clamp(12px,3.4vw,14px); line-height:1.7; }
-          .gallery-page .hero-actions { gap:12px; margin-top:20px; }
-          .gallery-page .hero-image-frame { height:clamp(220px,68vw,350px); }
-          .gallery-page .hero-index { margin-top:28px; }
-          .gallery-page .masonry-grid { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:clamp(75px,24vw,105px); gap:9px; }
-          .gallery-page .gallery-card { border-radius:12px; }
-          .gallery-page .card-top { top:8px; left:8px; right:8px; }
-          .gallery-page .card-bottom { left:9px; right:9px; bottom:9px; }
-          .gallery-page .bottom-banner { padding:22px 16px; }
-          .gallery-page .banner-content h2 { font-size:clamp(24px,7vw,36px); }
-          .gallery-page .upload-modal { width:min(100%,520px); max-height:88dvh; overflow:auto; padding:16px; }
-          .gallery-page .preview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .gallery-page .modal-actions { flex-direction:column-reverse; }
-          .gallery-page .modal-actions button { width:100%; }
-          .gallery-page .viewer-backdrop { --sb-site-header-height:64px; padding:calc(var(--sb-site-header-height) + 2px) 8px 6px; }
-          .gallery-page .viewer-image-wrap { height:min(62dvh,calc(100dvh - 120px)); min-height:150px; }
-          .gallery-page .viewer-image-wrap img { max-height:100%; max-width:100%; object-fit:contain; }
-          .gallery-page .viewer-arrow { width:34px; height:34px; }
-          .gallery-page .viewer-prev { left:5px; }
-          .gallery-page .viewer-next { right:5px; }
-          .gallery-page .viewer-topbar { min-height:34px; margin-bottom:4px; }
-        }
-        @media (max-width:380px) {
-          .gallery-page .masonry-grid { grid-template-columns:minmax(0,1fr); grid-auto-rows:210px; }
-          .gallery-page .division-picker { flex-wrap:wrap; }
-          .gallery-page .hero-actions > * { max-width:100%; }
         }
       `}</style>
     </main>

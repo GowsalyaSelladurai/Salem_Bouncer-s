@@ -168,6 +168,12 @@ export interface AdminBookingDetail extends AdminBookingSummary {
     quantity: number;
     unitPriceInrSnapshot: number;
   }[];
+  packageIncludedStaff?: {
+    id: string;
+    code: string;
+    displayName: string;
+    serviceCategory: string;
+  }[];
   statusHistory: AdminBookingStatusHistoryItem[];
 }
 

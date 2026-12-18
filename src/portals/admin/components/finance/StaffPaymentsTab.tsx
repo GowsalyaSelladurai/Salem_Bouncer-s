@@ -161,6 +161,11 @@ export default function StaffPaymentsTab({
               value={obAmount}
               onChange={(e) => setObAmount(e.target.value)}
             />
+            {selectedStaffOption?.internalSalaryInr != null && (
+              <p className="mt-1 text-[11px] text-stone-500">
+                Internal salary reference: {inr(selectedStaffOption.internalSalaryInr)} (manual entry)
+              </p>
+            )}
           </div>
           <div>
             <label className="label !mt-0" htmlFor="ob-due">

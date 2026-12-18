@@ -207,7 +207,6 @@ export default function ProtectiveHandCursor() {
     document.addEventListener("click", handleClick, true);
     document.addEventListener("change", handleSelectionChange, true);
 
-    // Distribute particles ONLY around the outside perimeter.
     function getPerimeterPoint(
       index: number,
       total: number,
@@ -254,7 +253,6 @@ export default function ProtectiveHandCursor() {
           (distance - 2 * w - h);
       }
 
-      // Gentle movement along the OUTSIDE border.
       const wave = Math.sin(time * 0.003 + index * 0.4);
       const offset = wave * (selected ? 2 : 1.2);
 
@@ -296,16 +294,18 @@ export default function ProtectiveHandCursor() {
     function drawParticle(
       particle: Particle,
       time: number,
-      selected: boolean
+      selected: boolean,
+      opacity: number
     ) {
       const shimmer =
         0.7 + Math.sin(time * 0.004 + particle.phase) * 0.3;
 
-      const alpha = particle.alpha * shimmer;
+      const alpha = particle.alpha * shimmer * opacity;
+
+      if (alpha <= 0.001) return;
 
       ctx!.save();
 
-      // Outer particle glow.
       ctx!.globalAlpha = alpha * 0.5;
       ctx!.shadowBlur = selected ? 23 : 15;
       ctx!.shadowColor = selected ? "#ffd36c" : "#ffc15a";
@@ -321,7 +321,6 @@ export default function ProtectiveHandCursor() {
       );
       ctx!.fill();
 
-      // Bright particle center.
       ctx!.globalAlpha = alpha;
       ctx!.shadowBlur = selected ? 10 : 5;
       ctx!.fillStyle = selected
@@ -429,7 +428,6 @@ export default function ProtectiveHandCursor() {
 
       ctx!.save();
 
-      // Golden glow OUTSIDE the button.
       ctx!.shadowBlur = selected ? 32 : 22;
       ctx!.shadowColor = selected ? "#ffce69" : "#ffbd58";
 
@@ -448,7 +446,6 @@ export default function ProtectiveHandCursor() {
       );
       ctx!.stroke();
 
-      // Inner outline stays on the border only.
       ctx!.shadowBlur = 14;
       ctx!.lineWidth = 1;
       ctx!.strokeStyle = selected
@@ -475,7 +472,8 @@ export default function ProtectiveHandCursor() {
 
       ctx!.clearRect(0, 0, width, height);
 
-      const idle = performance.now() - mouse.lastMove > 250;
+      const idleDuration = performance.now() - mouse.lastMove;
+      const idle = idleDuration > 250;
 
       smoothMouse.x += (mouse.x - smoothMouse.x) * 0.2;
       smoothMouse.y += (mouse.y - smoothMouse.y) * 0.2;
@@ -485,6 +483,15 @@ export default function ProtectiveHandCursor() {
 
       const currentTarget = hoveredTarget || selectedTarget;
       const isSelected = !hoveredTarget && !!selectedTarget;
+
+      // Fade particles after the pointer stops.
+      // Keep full visibility while hovering or selecting a button.
+      const particleOpacity = currentTarget
+        ? 1
+        : Math.max(
+            0,
+            1 - Math.max(0, idleDuration - 250) / 500
+          );
 
       drawEnergyStreaks();
       drawVortex(time);
@@ -581,7 +588,12 @@ export default function ProtectiveHandCursor() {
         particle.x += particle.vx;
         particle.y += particle.vy;
 
-        drawParticle(particle, time, isSelected);
+        drawParticle(
+          particle,
+          time,
+          isSelected,
+          particleOpacity
+        );
       });
 
       if (mouse.active) {
@@ -631,8 +643,6 @@ export default function ProtectiveHandCursor() {
           pointer-events: none;
           background: transparent;
         }
-
-        /* Original mouse pointer remains visible. */
 
         @media (pointer: coarse), (prefers-reduced-motion: reduce) {
           .swarm-cursor-canvas {

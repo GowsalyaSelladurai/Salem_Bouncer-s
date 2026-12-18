@@ -70,6 +70,13 @@ export default function BookingPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<BookingCreatedData | null>(null);
 
+  const hasValidDateRange =
+    draft.duration !== "Multiple days" ||
+    Boolean(draft.endDate.trim() && draft.endDate.trim() >= draft.eventDate.trim());
+  const hasEventInterval = Boolean(
+    draft.eventDate.trim() && draft.startTime.trim() && draft.duration.trim() && hasValidDateRange,
+  );
+
   useEffect(() => {
     setCountries(getCountryOptions());
     const params = new URLSearchParams(window.location.search);
@@ -84,25 +91,53 @@ export default function BookingPage() {
       );
     }
 
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     const controller = new AbortController();
-    fetchBookingCatalog(controller.signal)
+    setCatalogLoading(true);
+    fetchBookingCatalog(
+      controller.signal,
+      hasEventInterval
+        ? {
+            eventDate: draft.eventDate.trim(),
+            endDate: draft.duration === "Multiple days" ? draft.endDate.trim() : undefined,
+            startTime: draft.startTime.trim(),
+            duration: draft.duration.trim(),
+          }
+        : undefined,
+    )
       .then((data) => {
         setCatalog(data);
         setCatalogError(null);
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setCatalogError(err instanceof Error ? err.message : "Could not load booking options.");
+        setCatalog(null);
+        setCatalogError(err instanceof Error ? err.message : "Could not verify staff availability.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setCatalogLoading(false);
       });
 
-    return () => {
-      controller.abort();
-      abortRef.current?.abort();
-    };
-  }, []);
+    return () => controller.abort();
+  }, [
+    hydrated,
+    hasEventInterval,
+    draft.eventDate,
+    draft.endDate,
+    draft.startTime,
+    draft.duration,
+  ]);
+
+  const parsedStaffCount = Number.parseInt(draft.staffCount, 10);
+  const requestedStaffCount =
+    Number.isFinite(parsedStaffCount) && parsedStaffCount >= 1 ? parsedStaffCount : 1;
+  const hasSelectedServices = draft.selectedServices.length > 0;
 
   // Reconcile URL staff selections (?staffIds / ?staff) and validate against active catalog without clearing other draft fields.
   useEffect(() => {
@@ -110,11 +145,11 @@ export default function BookingPage() {
     urlReconciledRef.current = true;
 
     const activeIds = new Set(catalog.staff.map((s) => s.id));
-    const merged = [...new Set([...initialUrlStaffIds, ...draft.selectedStaffIds])].filter((id) =>
-      activeIds.has(id),
-    );
+    const merged = [...new Set([...initialUrlStaffIds, ...draft.selectedStaffIds])]
+      .filter((id) => activeIds.has(id))
+      .slice(0, requestedStaffCount);
 
-    if (preselectedStaffName) {
+    if (preselectedStaffName && merged.length < requestedStaffCount) {
       const match = catalog.staff.find(
         (s) => s.displayName.toLowerCase() === preselectedStaffName.toLowerCase(),
       );
@@ -137,6 +172,65 @@ export default function BookingPage() {
     initialUrlStaffIds,
     preselectedStaffName,
     draft.selectedStaffIds,
+    requestedStaffCount,
+    setSelectedStaffIds,
+    updateDraft,
+  ]);
+
+  const eligibleStaffIds = useMemo(() => {
+    if (!catalog || draft.selectedServices.length === 0) return new Set<string>();
+    const selectedSlugs = new Set(draft.selectedServices);
+    const selectedNames = new Set(
+      catalog.services.filter((s) => selectedSlugs.has(s.slug)).map((s) => s.name),
+    );
+    return new Set(
+      catalog.staff
+        .filter((st) => {
+          const staffServices = st.services ?? [];
+          return staffServices.length > 0
+            ? staffServices.some((svc) => selectedSlugs.has(svc.slug))
+            : selectedNames.has(st.serviceCategory);
+        })
+        .map((st) => st.id),
+    );
+  }, [catalog, draft.selectedServices]);
+
+  const eligiblePackages = useMemo(() => {
+    if (!catalog || draft.selectedServices.length === 0) return [];
+    const selectedSlugs = new Set(draft.selectedServices);
+    return catalog.packages.filter((pkg) =>
+      pkg.includedServices.some((svc) => selectedSlugs.has(svc.slug)),
+    );
+  }, [catalog, draft.selectedServices]);
+
+  // Revalidate selected staff and packages when services or requested staff count change.
+  useEffect(() => {
+    if (!catalog || !hydrated) return;
+
+    const nextStaffIds = draft.selectedStaffIds
+      .filter((id) => eligibleStaffIds.has(id))
+      .slice(0, requestedStaffCount);
+    const staffChanged =
+      nextStaffIds.length !== draft.selectedStaffIds.length ||
+      nextStaffIds.some((id, idx) => id !== draft.selectedStaffIds[idx]);
+    if (staffChanged) {
+      setSelectedStaffIds(nextStaffIds);
+    }
+
+    const eligiblePkgIds = new Set(eligiblePackages.map((p) => p.id));
+    const currentPkgEntries = Object.entries(draft.packageQuantities);
+    const nextPkgEntries = currentPkgEntries.filter(([pkgId]) => eligiblePkgIds.has(pkgId));
+    if (nextPkgEntries.length !== currentPkgEntries.length) {
+      updateDraft({ packageQuantities: Object.fromEntries(nextPkgEntries) });
+    }
+  }, [
+    catalog,
+    hydrated,
+    eligibleStaffIds,
+    eligiblePackages,
+    requestedStaffCount,
+    draft.selectedStaffIds,
+    draft.packageQuantities,
     setSelectedStaffIds,
     updateDraft,
   ]);
@@ -156,11 +250,10 @@ export default function BookingPage() {
   }, [catalog, draft.selectedServices]);
 
   const selectedPackageItems = useMemo(() => {
-    if (!catalog) return [];
-    return catalog.packages
+    return eligiblePackages
       .filter((pkg) => pkg.id in draft.packageQuantities)
       .map((pkg) => ({ ...pkg, quantity: draft.packageQuantities[pkg.id] ?? 1 }));
-  }, [catalog, draft.packageQuantities]);
+  }, [eligiblePackages, draft.packageQuantities]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -194,16 +287,18 @@ export default function BookingPage() {
       return;
     }
 
-    const selectedPackages = Object.entries(draft.packageQuantities).map(([packageId, quantity]) => ({
-      packageId,
-      quantity,
-    }));
-
-    if (draft.bookingModel === "PACKAGE" && selectedPackages.length === 0) {
-      setFieldErrors({ selectedPackages: "Select at least one package." });
-      setSubmitError("Please select at least one package.");
+    if (draft.bookingModel === "CONSULTANCY" && draft.selectedStaffIds.length > requestedStaffCount) {
+      setFieldErrors({
+        selectedStaffIds: `You can select at most ${requestedStaffCount} staff member(s) matching your requested staff count.`,
+      });
+      setSubmitError("Please adjust your selected staff profiles to match the requested staff count.");
       return;
     }
+
+    const selectedPackages = selectedPackageItems.map((pkg) => ({
+      packageId: pkg.id,
+      quantity: pkg.quantity,
+    }));
 
     const payload: BookingRequestBody = {
       fullName: draft.fullName.trim(),
@@ -265,7 +360,7 @@ export default function BookingPage() {
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <main className="relative isolate min-h-dvh w-full overflow-x-hidden bg-[#171717]">
+    <div className="relative isolate min-h-dvh w-full overflow-x-hidden bg-[#171717]">
       {/* FULL SCREEN BACKGROUND IMAGE */}
       <div className="pointer-events-none fixed inset-0 -z-20">
         <Image
@@ -658,12 +753,18 @@ export default function BookingPage() {
                 )}
               </div>
 
-              {/* BOOKING MODEL */}
+                {/* BOOKING MODEL */}
               <div className="border-t border-[#E5DEC9] pt-4">
                 <h3 className="mb-2 text-[13px] font-bold uppercase text-[#171717]">
                   <span className="mr-2 text-[#B8860B]">◆</span>
                   Booking model
                 </h3>
+                {!hasSelectedServices ? (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-stone-700">
+                    Select at least one service above to access Consultancy bouncer selection or Packages.
+                  </p>
+                ) : (
+                  <>
                 <div className="flex flex-wrap gap-3">
                   {(
                     [
@@ -698,17 +799,19 @@ export default function BookingPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h4 className="text-xs font-bold uppercase text-[#171717]">
-                          Selected staff profiles (optional)
+                          Selected staff profiles (optional · up to {requestedStaffCount})
                         </h4>
                         <p className="mt-0.5 text-[11px] text-stone-500">
-                          Browse and select specific bouncers on the Team page, or leave empty to let Salem Bouncers assign suitable staff.
+                          {hasEventInterval
+                            ? `Browse and select up to ${requestedStaffCount} available bouncer${requestedStaffCount === 1 ? "" : "s"} for your selected date, time, and service(s) on the Team page, or leave empty to let Salem Bouncers assign suitable staff.`
+                            : "Enter your event date, start time, and duration above to check available Consultancy bouncers for your slot."}
                         </p>
                       </div>
                       <Link
                         href="/customer/team"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-[#FFD45C] transition hover:bg-neutral-800"
                       >
-                        Select Staff Profiles
+                        Select Bouncer
                       </Link>
                     </div>
 
@@ -744,6 +847,10 @@ export default function BookingPage() {
                           </div>
                         ))}
                       </div>
+                    ) : hasEventInterval && !catalogLoading && !catalogError && eligibleStaffIds.size === 0 ? (
+                      <p className="mt-2.5 text-xs text-amber-800">
+                        No active bouncers are currently available for your selected service(s) and time slot. You can still submit your booking and Salem Bouncers will assign suitable staff.
+                      </p>
                     ) : (
                       <p className="mt-2.5 text-xs text-stone-500">
                         No specific staff selected yet. Salem Bouncers will assign suitable staff for your event.
@@ -760,10 +867,15 @@ export default function BookingPage() {
                 {draft.bookingModel === "PACKAGE" && (
                   <div className="mt-4 rounded-xl border border-[#E5DEC9] bg-white/85 p-3.5">
                     <h4 className="text-xs font-bold uppercase text-[#171717]">
-                      Select packages <span className="text-[#B8860B]">*</span>
+                      Select packages <span className="text-xs font-normal text-stone-500">(Optional)</span>
                     </h4>
                     <div className="mt-2 grid grid-cols-1 gap-2">
-                      {(catalog?.packages ?? []).map((pkg) => {
+                      {eligiblePackages.length === 0 ? (
+                        <p className="py-2 text-xs text-stone-500">
+                          No active packages match your selected service(s). You can still submit your booking without a package, or choose Consultancy.
+                        </p>
+                      ) : (
+                        eligiblePackages.map((pkg) => {
                         const selected = pkg.id in draft.packageQuantities;
                         const qty = draft.packageQuantities[pkg.id] ?? 1;
                         return (
@@ -816,12 +928,15 @@ export default function BookingPage() {
                             )}
                           </div>
                         );
-                      })}
+                      })
+                      )}
                     </div>
                     {fieldErrors.selectedPackages && (
                       <p className="mt-1 text-xs text-red-600">{fieldErrors.selectedPackages}</p>
                     )}
                   </div>
+                )}
+                  </>
                 )}
               </div>
 
@@ -920,6 +1035,6 @@ export default function BookingPage() {
           </div>
         )}
       </Modal>
-    </main>
+    </div>
   );
 }

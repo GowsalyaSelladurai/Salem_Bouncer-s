@@ -9,16 +9,17 @@ import type { Staff } from "@/types";
 import Modal from "@/components/shared/Modal";
 import { inr } from "@/utils/format";
 
-import StaffCard from "@/portals/customer/components/TeamStaffcard";
+import TeamStaffCard from "../components/TeamStaffCard";
 import SmokeCursor from "../components/SmokeCursor";
 
-import TeamsHero from "@/portals/customer/components/TeamsHero";
 import TeamIntroduction from "@/portals/customer/components/TeamIntroduction";
 import TeamSpecializations from "@/portals/customer/components/TeamSpecialization";
 import TeamStrengthTrust from "@/portals/customer/components/TeamStrengthTrust";
 import TeamInAction from "@/portals/customer/components/TeamInAction";
 import TeamTestimonials from "@/portals/customer/components/TeamTestimonials";
 import TeamFinalCTA from "@/portals/customer/components/TeamFinalCTA";
+
+import TeamVideoBackground from "@/portals/customer/components/TeamVideoBackground";
 
 type F = {
   service: string;
@@ -56,8 +57,9 @@ export default function Team() {
   return (
     <div className="team-page min-h-screen w-full">
 
-      {/* 01 — HERO */}
-      <TeamsHero />
+      {/* 01 — INTRO VIDEO + TEAM HERO
+          ONE SHARED VIDEO BACKGROUND */}
+      <TeamVideoBackground />
 
       {/* 02 — TEAM INTRODUCTION */}
       <TeamIntroduction />
@@ -219,9 +221,9 @@ export default function Team() {
 
               <SmokeCursor />
 
-              <div className="relative z-10 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+              <div className="relative z-4 grid grid-cols-2 gap-4 md:grid-cols xl:grid-cols-4">
                 {list.map((s) => (
-                  <StaffCard
+                  <TeamStaffCard
                     key={s.id}
                     s={s}
                     onView={setSel}

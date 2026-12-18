@@ -62,7 +62,23 @@ const packageInputObject = z.strictObject(
         ? "Unexpected field in request."
         : "Request body must be a JSON object.",
   },
-);
+).superRefine((data, ctx) => {
+  if (new Set(data.staffIds).size !== data.staffIds.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["staffIds"],
+      message: "Duplicate staff selections are not allowed.",
+    });
+    return;
+  }
+  if (data.isActive && data.staffIds.length !== data.includedStaffCount) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["staffIds"],
+      message: `Select exactly ${data.includedStaffCount} bouncer(s) to match the configured staff count before publishing.`,
+    });
+  }
+});
 
 const packagePatchSchema = z.union([
   z.strictObject({ isActive: z.boolean() }),

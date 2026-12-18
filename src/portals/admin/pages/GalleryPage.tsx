@@ -44,17 +44,13 @@ const getPhotoTitle = (value: unknown, imageUrl?: string): string => {
 
 type Category = { id: number | string; name: string };
 
-const DEFAULT_CATEGORIES = ["Events", "Security", "Team", "Corporate", "Others"];
-
-const unsplash = (id: string) => `https://images.unsplash.com/${id}?w=1200`;
-
-const INITIAL_IMAGES: GalleryImage[] = [
-  { id: -1, title: "Professional Security Team", category: "Team", url: unsplash("photo-1521737711867-e3b97375f902"), date: "2026-12-01" },
-  { id: -2, title: "Event Security Management", category: "Events", url: unsplash("photo-1511795409834-ef04bbd61622"), date: "2026-12-02" },
-  { id: -3, title: "Security Professionals", category: "Security", url: unsplash("photo-1522071820081-009f0129c71c"), date: "2026-12-03" },
-  { id: -4, title: "Corporate Event", category: "Corporate", url: unsplash("photo-1511578314322-379afb476865"), date: "2026-12-04" },
-  { id: -5, title: "Team Coordination", category: "Team", url: unsplash("photo-1528605248644-14dd04022da1"), date: "2026-12-05" },
-  { id: -6, title: "Event Management", category: "Events", url: unsplash("photo-1505236858219-8359eb29e329"), date: "2026-12-06" },
+const DEFAULT_CATEGORIES = [
+  "Event Security",
+  "VIP Protection",
+  "Crowd Control",
+  "Corporate Security",
+  "Our Team",
+  "Other Events",
 ];
 
 const containerVariants = {
@@ -238,7 +234,7 @@ export default function GalleryPage() {
   const [deleteTarget, setDeleteTarget] = useState<GalleryImage | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadTitle, setUploadTitle] = useState("");
-  const [uploadCategory, setUploadCategory] = useState("Security");
+  const [uploadCategory, setUploadCategory] = useState(DEFAULT_CATEGORIES[0]);
   const [isDragging, setIsDragging] = useState(false);
   const [toast, setToast] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -270,17 +266,23 @@ export default function GalleryPage() {
 
       const data = await response.json();
       const rawServerImages: GalleryImage[] = Array.isArray(data) ? data : data.images || [];
+      // Cache-buster: the image URL stays the same after an edit, so without this
+      // the browser keeps showing the old cached picture.
+      const version = Date.now();
       const serverImages: GalleryImage[] = rawServerImages.map((image) => ({
         ...image,
+        url:
+          image.id > 0
+            ? `${image.url}${image.url.includes("?") ? "&" : "?"}v=${version}`
+            : image.url,
         title: getPhotoTitle(image.title, image.url),
       }));
-      const deletedIds: number[] = Array.isArray(data.deletedStaticIds) ? data.deletedStaticIds : [];
-      const visibleDemoImages = INITIAL_IMAGES.filter((image) => !deletedIds.includes(Math.abs(image.id)));
-
-      setImages([...serverImages, ...visibleDemoImages]);
+      // Admin Gallery displays only images uploaded by the admin.
+      // No demo/sample images are added to the gallery.
+      setImages(serverImages);
     } catch (error) {
       console.error("Gallery loading error:", error);
-      setImages(INITIAL_IMAGES);
+      setImages([]);
     } finally {
       setLoading(false);
     }
@@ -305,25 +307,34 @@ export default function GalleryPage() {
     try {
       let list = await load();
 
-      // First run only: put the original categories into the database.
-      const hasDefault = list.some((item) => DEFAULT_CATEGORIES.includes(item.name));
-      if (!hasDefault && !seeding.current && !localStorage.getItem("sb-categories-seeded")) {
+      // Add the new default set once, without deleting or changing existing categories.
+      // A versioned key allows this update to run even if the older seed already ran.
+      const seedKey = "sb-categories-seeded-v2";
+      if (!seeding.current && !localStorage.getItem(seedKey)) {
         seeding.current = true;
-        for (const name of DEFAULT_CATEGORIES) {
-          const response = await fetch("/api/admin/gallery/categories", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name }),
-          });
-          // 409 means it is already there
-          if (!response.ok && response.status !== 409) {
-            seeding.current = false;
-            throw new Error(`Could not create ${name} (${response.status})`);
+        try {
+          for (const name of DEFAULT_CATEGORIES) {
+            const alreadyExists = list.some(
+              (item) => item.name.trim().toLowerCase() === name.toLowerCase()
+            );
+            if (alreadyExists) continue;
+
+            const response = await fetch("/api/admin/gallery/categories", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name }),
+            });
+            // 409 means the category already exists.
+            if (!response.ok && response.status !== 409) {
+              throw new Error(`Could not create ${name} (${response.status})`);
+            }
           }
+          localStorage.setItem(seedKey, "1");
+          list = await load();
+        } finally {
+          seeding.current = false;
         }
-        list = await load();
       }
-      if (list.length) localStorage.setItem("sb-categories-seeded", "1");
 
       setCategories(list);
       setUploadCategory((current) =>
@@ -421,18 +432,20 @@ export default function GalleryPage() {
   const stats = useMemo(
     () => ({
       total: images.length,
-      security: images.filter((i) => i.category === "Security").length,
-      events: images.filter((i) => i.category === "Events").length,
-      team: images.filter((i) => i.category === "Team").length,
+      security: images.filter((i) => i.category === "Event Security").length,
+      events: images.filter((i) => i.category === "Other Events").length,
+      team: images.filter((i) => i.category === "Our Team").length,
     }),
     [images]
   );
 
-  /* BANNER (uses your own Security / Team / Events photos) */
+  /* BANNER (uses gallery photos from the main security-related categories) */
 
   const bannerImages = useMemo(() => {
-    const pool = images.filter((i) => ["Security", "Team", "Events"].includes(i.category));
-    const list = pool.length >= 3 ? pool : images.length ? images : INITIAL_IMAGES;
+    const pool = images.filter((i) =>
+      ["Event Security", "VIP Protection", "Crowd Control", "Our Team"].includes(i.category)
+    );
+    const list = pool.length ? pool : images;
     return list.slice(0, 8);
   }, [images]);
 
@@ -446,7 +459,7 @@ export default function GalleryPage() {
   const heroPhotos = useMemo<GalleryImage[]>(
     () =>
       HERO_PHOTOS.length
-        ? HERO_PHOTOS.map((url, i) => ({ id: -100 - i, title: "Salem Bouncers", category: "Security", url, date: "" }))
+        ? HERO_PHOTOS.map((url, i) => ({ id: -100 - i, title: "Salem Bouncers", category: "Event Security", url, date: "" }))
         : bannerImages.slice(0, 4),
     [bannerImages]
   );
@@ -1104,7 +1117,6 @@ export default function GalleryPage() {
         @keyframes sparkRise { 0% { transform: translateY(0) rotate(45deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-230px) rotate(225deg); opacity: 0; } }
 
         /* RESPONSIVE */
-        @media (max-width: 1000px) { .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 760px) {
           .sb-services { grid-template-columns: 1fr; }
           .gallery-page { padding: 18px; }
@@ -1114,7 +1126,6 @@ export default function GalleryPage() {
           .gallery-toolbar { align-items: flex-start; flex-direction: column; }
           .gallery-actions { width: 100%; }
           .gallery-search { flex: 1; width: auto; }
-          .gallery-grid { grid-auto-rows: 235px; }
         }
         @media (max-width: 480px) {
           .gallery-page { padding: 13px; }
@@ -1123,7 +1134,6 @@ export default function GalleryPage() {
           .gallery-stats { gap: 9px; }
           .gallery-stat { padding: 14px; min-height: 105px; }
           .gallery-stat-number { font-size: 25px; }
-          .gallery-grid { grid-template-columns: 1fr; grid-auto-rows: 245px; gap: 17px; }
           .gallery-upload-btn { padding: 0 12px; }
           .gallery-category { padding: 9px 13px; }
           .gallery-viewer { padding: 15px; }
@@ -1145,12 +1155,36 @@ export default function GalleryPage() {
         .gallery-page :is(input,select,textarea,button) { max-width: 100%; }
         .gallery-page :is(h1,h2,h3,p,span,label) { overflow-wrap: anywhere; }
         .gallery-page .gallery-hero h1 { font-size: clamp(28px, 4.1vw, 55px); letter-spacing: clamp(-2.7px, -.18vw, -1px); }
-        .gallery-page .gallery-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
         .gallery-page .gallery-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
         .gallery-page .gallery-hero { gap: clamp(14px, 2.5vw, 36px); padding: clamp(18px, 3vw, 42px); }
-        .gallery-page .gallery-card { min-height: 0; }
         .gallery-page .gallery-viewer { padding: clamp(8px, 2vw, 28px); }
         .gallery-page .gallery-viewer-image { max-width: min(88vw, 1100px); max-height: 78dvh; }
+
+        /* ===== FIXED, EQUAL-SIZE GALLERY CARDS =====
+           auto-fill (not auto-fit) keeps every column the same width even when
+           there is only 1 photo, so a single photo never stretches full width.
+           aspect-ratio makes every card the same shape. */
+        .gallery-page .gallery-grid {
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+          grid-auto-rows: auto;
+          align-items: start;
+          justify-content: start;
+        }
+        .gallery-page .gallery-card {
+          aspect-ratio: 1 / 1;   /* square. Other options: 4 / 3 or 3 / 4 */
+          height: auto;
+          min-height: 0;
+        }
+        .gallery-page .gallery-card-inner {
+          position: absolute;
+          inset: 4px;
+          width: auto;
+          height: auto;
+        }
+        /* loading / empty message still spans the full row */
+        .gallery-page .gallery-empty,
+        .gallery-page .gallery-loading { grid-column: 1 / -1; aspect-ratio: auto; }
+
         @media (max-width: 900px) {
           .gallery-page .gallery-hero { grid-template-columns: minmax(0,1fr); }
           .gallery-page .gallery-hero-art { min-height: clamp(150px, 28vw, 230px); }
@@ -1162,7 +1196,7 @@ export default function GalleryPage() {
           .gallery-page { padding: 12px; }
           .gallery-page .gallery-hero { border-radius: 20px; padding: 19px; }
           .gallery-page .gallery-hero h1 { font-size: clamp(27px, 8vw, 38px); line-height: 1.12; }
-          .gallery-page .gallery-grid { grid-template-columns: repeat(2, minmax(0,1fr)); grid-auto-rows: clamp(145px, 43vw, 220px); gap: 10px; }
+          .gallery-page .gallery-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
           .gallery-page .gallery-stats { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
           .gallery-page .gallery-stat { padding: 12px; min-height: 90px; }
           .gallery-page .gallery-stat-number { font-size: clamp(20px, 6vw, 27px); }
@@ -1174,13 +1208,12 @@ export default function GalleryPage() {
           .gallery-page .gallery-viewer-nav { width: 36px; height: 36px; }
         }
         @media (max-width: 380px) {
-          .gallery-page .gallery-grid { grid-template-columns: minmax(0,1fr); grid-auto-rows: 220px; }
+          .gallery-page .gallery-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
           .gallery-page .gallery-eyebrow { font-size: 9px; padding: 7px 10px; }
           .gallery-page .gallery-upload-btn { width:100%; justify-content:center; }
         }
         @media (min-width: 1500px) {
           .gallery-page { padding: clamp(30px, 2.2vw, 48px); }
-          .gallery-page .gallery-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
         }
       `}</style>
 

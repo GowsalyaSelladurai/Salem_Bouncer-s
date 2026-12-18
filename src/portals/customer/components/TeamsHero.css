@@ -11,7 +11,7 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  background: #111111;
+  background: transparent !important;
   color: #faf9f6;
 }
 
@@ -22,11 +22,20 @@
 .hero-motion-bg {
   position: absolute;
   inset: -20%;
-  z-index: -5;
+  z-index: 0;
+  opacity: 0.28;
+  pointer-events: none;
   background:
-    radial-gradient(ellipse at 20% 40%, rgba(184,134,11,.19), transparent 35%),
-    radial-gradient(ellipse at 80% 55%, rgba(230,179,37,.15), transparent 35%),
-    linear-gradient(130deg, #111111, #292929, #111111);
+    radial-gradient(
+      ellipse at 20% 40%,
+      rgba(184, 134, 11, 0.19),
+      transparent 35%
+    ),
+    radial-gradient(
+      ellipse at 80% 55%,
+      rgba(230, 179, 37, 0.15),
+      transparent 35%
+    );
   animation: cinematicDrift 18s ease-in-out infinite alternate;
 }
 
@@ -38,7 +47,7 @@
 .hero-grid {
   position: absolute;
   inset: 0;
-  z-index: -4;
+  z-index: 1;
   opacity: .13;
   pointer-events: none;
   background-image:
@@ -51,7 +60,7 @@
 .hero-particles {
   position: absolute;
   inset: 0;
-  z-index: -2;
+  z-index: 2;
   opacity: .45;
   pointer-events: none;
   background-image:
@@ -68,7 +77,7 @@
 
 .hero-light-streak {
   position: absolute;
-  z-index: -1;
+  z-index: 3;
   width: 65%;
   height: 2px;
   pointer-events: none;
@@ -94,11 +103,12 @@
   to { transform: translateX(260%) rotate(-12deg); }
 }
 
-/* 3D orbit */
+/* 3D ORBIT */
+
 .hero-3d-world {
   position: absolute;
   inset: 0;
-  z-index: -3;
+  z-index: 1;
   perspective: 1000px;
   transform-style: preserve-3d;
   pointer-events: none;
@@ -167,12 +177,12 @@
 
 .team-hero-layout {
   position: relative;
-  z-index: 2;
+  z-index: 5;
   width: 100%;
   max-width: 1450px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1.15fr .85fr;
+  grid-template-columns: .9fr 1.1fr;
   align-items: center;
   gap: 55px;
 }
@@ -182,6 +192,7 @@
 ========================================== */
 
 .hero-service-side {
+  order: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -212,7 +223,8 @@
   background: #b8860b;
 }
 
-/* Carousel */
+/* CAROUSEL */
+
 .carousel-area {
   position: relative;
   width: 100%;
@@ -307,7 +319,8 @@
   line-height: 1.7;
 }
 
-/* Arrows */
+/* ARROWS */
+
 .carousel-arrow {
   position: absolute;
   z-index: 10;
@@ -332,7 +345,36 @@
 .carousel-prev { left: 0; }
 .carousel-next { right: 0; }
 
-/* Navigation below service story */
+/* PROGRESS */
+
+.carousel-progress {
+  width: min(250px, 75%);
+  height: 2px;
+  margin: 4px auto 15px;
+  overflow: hidden;
+  background: rgba(230,179,37,.18);
+}
+
+.carousel-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #E6B325;
+  transform-origin: left;
+  animation: carouselTimer 4.5s linear forwards;
+}
+
+.carousel-progress span.paused {
+  animation-play-state: paused;
+}
+
+@keyframes carouselTimer {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* INDICATORS */
+
 .carousel-indicators {
   display: flex;
   justify-content: center;
@@ -356,7 +398,8 @@
   box-shadow: 0 0 12px rgba(230,179,37,.6);
 }
 
-/* Buttons */
+/* BUTTONS */
+
 .team-hero-actions {
   display: flex;
   justify-content: center;
@@ -410,13 +453,15 @@
 ========================================== */
 
 .hero-story-side {
+  order: 1;
   min-width: 0;
   min-height: 490px;
-  padding: 35px 15px 25px 35px;
+  padding: 35px 45px 25px 15px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  border-left: 1px solid rgba(230,179,37,.25);
+  border-left: 0;
+  border-right: 1px solid rgba(230,179,37,.25);
   position: relative;
 }
 
@@ -426,10 +471,10 @@
   gap: 13px;
   margin-bottom: 48px;
   color: #e6b325;
-  font-family: var(--font-montserrat), sans-serif;
-  font-size: 10px;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 5px;
+  letter-spacing: 4px;
 }
 
 .story-brand-line {
@@ -442,9 +487,10 @@
   display: block;
   margin-bottom: 22px;
   color: #e6b325;
-  font-size: 10px;
+  font-family: var(--font-cinzel), Georgia, serif;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 3px;
+  letter-spacing: 2.5px;
 }
 
 .story-heading h1 {
@@ -500,8 +546,8 @@
 .story-description {
   margin-top: 8px;
   color: #d6d6d6;
-  font-family: var(--font-montserrat), sans-serif;
-  font-size: 13px;
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 15px;
   line-height: 1.8;
 }
 
@@ -526,32 +572,89 @@
   background: #b8860b;
 }
 
-/* Footer label */
-.hero-bottom-label {
+/* ==========================================
+   SCROLL CUE
+========================================== */
+
+.hero-scroll-cue {
   position: absolute;
-  z-index: 5;
-  bottom: 22px;
+  z-index: 6;
+  bottom: 20px;
   left: 50%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  width: max-content;
+  gap: 9px;
   transform: translateX(-50%);
-  color: #999;
+  color: #D6D6D6;
+  font-family: var(--font-cinzel), Georgia, serif;
   font-size: 9px;
-  font-weight: 700;
   letter-spacing: 3px;
+  text-decoration: none;
 }
 
-.bottom-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #e6b325;
+.scroll-line {
+  width: 1px;
+  height: 28px;
+  background: linear-gradient(to bottom, #E6B325, transparent);
+  animation: scrollPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes scrollPulse {
+  0%, 100% {
+    opacity: .4;
+    transform: scaleY(.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
 }
 
 /* ==========================================
-   TABLET
+   CINEMATIC TEXT REVEAL
+========================================== */
+
+.hero-story-side .story-brand {
+  animation: heroTextReveal 1s ease both;
+}
+
+.hero-story-side .story-overline {
+  animation: heroTextReveal 1s ease .2s both;
+}
+
+.hero-story-side h1 {
+  animation: heroTextReveal 1s ease .4s both;
+}
+
+.hero-story-side .story-divider {
+  animation: heroTextReveal 1s ease .6s both;
+}
+
+.hero-story-side .story-message,
+.hero-story-side .story-description {
+  animation: heroTextReveal 1s ease .8s both;
+}
+
+.hero-story-side .story-bottom {
+  animation: heroTextReveal 1s ease 1s both;
+}
+
+@keyframes heroTextReveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — TABLET
 ========================================== */
 
 @media (max-width: 1050px) {
@@ -580,7 +683,7 @@
   }
 
   .hero-story-side {
-    padding-left: 24px;
+    padding: 25px 20px 25px 5px;
   }
 
   .story-heading h1 {
@@ -589,26 +692,27 @@
 }
 
 /* ==========================================
-   MOBILE
+   RESPONSIVE — MOBILE
 ========================================== */
 
 @media (max-width: 700px) {
   .team-hero {
-    min-height: auto;
+    min-height: 850px;
+    height: 850px;
     padding: 65px 15px 85px;
   }
 
   .team-hero-layout {
     grid-template-columns: 1fr;
-    gap: 55px;
+    gap: 45px;
   }
 
-  /* Story first on mobile */
   .hero-story-side {
+    order: 1;
     grid-row: 1;
     min-height: auto;
-    padding: 20px 5px 25px;
-    border-left: 0;
+    padding: 20px 5px 30px;
+    border-right: 0;
     border-bottom: 1px solid rgba(230,179,37,.25);
     text-align: center;
   }
@@ -647,8 +751,8 @@
     margin-top: 30px;
   }
 
-  /* Service carousel second on mobile */
   .hero-service-side {
+    order: 2;
     grid-row: 2;
   }
 
@@ -724,19 +828,43 @@
     height: 280px;
   }
 
-  .hero-bottom-label {
-    bottom: 20px;
+  .hero-scroll-cue {
+    bottom: 12px;
     font-size: 7px;
-    letter-spacing: 1.5px;
   }
 }
+
+/* ==========================================
+   FIXED HERO HEIGHTS
+========================================== */
+
+@media (min-width: 1024px) {
+  .team-hero {
+    height: 750px;
+    min-height: 750px;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1023px) {
+  .team-hero {
+    height: 700px;
+    min-height: 700px;
+  }
+}
+
+/* ==========================================
+   ACCESSIBILITY
+========================================== */
 
 @media (prefers-reduced-motion: reduce) {
   .hero-motion-bg,
   .hero-particles,
   .hero-light-streak,
   .hero-orbit,
-  .hero-energy-core {
+  .hero-energy-core,
+  .hero-story-side *,
+  .hero-scroll-cue *,
+  .carousel-progress span {
     animation: none !important;
   }
 
@@ -744,259 +872,3 @@
     transition: none;
   }
 }
-/* ==========================================
-   UPDATED STORY-FIRST HERO LAYOUT
-========================================== */
-
-.team-hero-layout {
-  grid-template-columns: 0.9fr 1.1fr;
-  gap: 55px;
-}
-
-/* LEFT STORY */
-
-.hero-story-side {
-  order: 1;
-  border-left: 0;
-  border-right: 1px solid rgba(230, 179, 37, 0.25);
-  padding: 35px 45px 25px 15px;
-}
-
-/* RIGHT SERVICE CAROUSEL */
-
-.hero-service-side {
-  order: 2;
-}
-
-/* ==========================================
-   FONT SYSTEM
-========================================== */
-
-/* Cinzel is the temporary substitute for Savage Roses */
-.story-overline,
-.service-section-label,
-.navigation-label,
-.slide-category,
-.slide-status,
-.story-bottom,
-.story-brand {
-  font-family: var(--font-cinzel), Georgia, serif;
-}
-
-/* Playfair Display for all main wording */
-.story-heading h1,
-.story-message,
-.story-description,
-.slide-details h2,
-.slide-details p,
-.team-hero-actions a {
-  font-family: var(--font-playfair), Georgia, serif;
-}
-
-.story-brand {
-  font-size: 11px;
-  letter-spacing: 4px;
-  color: #E6B325;
-}
-
-.story-overline {
-  font-size: 11px;
-  letter-spacing: 2.5px;
-}
-
-.story-description {
-  font-size: 15px;
-}
-
-/* ==========================================
-   CINEMATIC TEXT REVEAL
-========================================== */
-
-.hero-story-side .story-brand {
-  animation: heroTextReveal 1s ease both;
-}
-
-.hero-story-side .story-overline {
-  animation: heroTextReveal 1s ease 0.2s both;
-}
-
-.hero-story-side h1 {
-  animation: heroTextReveal 1s ease 0.4s both;
-}
-
-.hero-story-side .story-divider {
-  animation: heroTextReveal 1s ease 0.6s both;
-}
-
-.hero-story-side .story-message,
-.hero-story-side .story-description {
-  animation: heroTextReveal 1s ease 0.8s both;
-}
-
-.hero-story-side .story-bottom {
-  animation: heroTextReveal 1s ease 1s both;
-}
-
-@keyframes heroTextReveal {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-    filter: blur(5px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-/* ==========================================
-   CAROUSEL PROGRESS
-========================================== */
-
-.carousel-progress {
-  width: min(250px, 75%);
-  height: 2px;
-  margin: 4px auto 15px;
-  overflow: hidden;
-  background: rgba(230, 179, 37, 0.18);
-}
-
-.carousel-progress span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: #E6B325;
-  transform-origin: left;
-  animation: carouselTimer 4.5s linear forwards;
-}
-
-.carousel-progress span.paused {
-  animation-play-state: paused;
-}
-
-@keyframes carouselTimer {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(1);
-  }
-}
-
-/* ==========================================
-   NAVIGATION LABEL
-========================================== */
-
-.navigation-label {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  margin: 8px 0 18px;
-  color: #E6B325;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 3px;
-}
-
-.navigation-label .section-number {
-  font-size: 19px;
-}
-
-/* ==========================================
-   PREMIUM SCROLL CUE
-========================================== */
-
-.hero-scroll-cue {
-  position: absolute;
-  z-index: 5;
-  bottom: 20px;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 9px;
-  transform: translateX(-50%);
-  color: #D6D6D6;
-  font-family: var(--font-cinzel), Georgia, serif;
-  font-size: 9px;
-  letter-spacing: 3px;
-  text-decoration: none;
-}
-
-.scroll-line {
-  width: 1px;
-  height: 28px;
-  background: linear-gradient(
-    to bottom,
-    #E6B325,
-    transparent
-  );
-  animation: scrollPulse 1.5s ease-in-out infinite;
-}
-
-@keyframes scrollPulse {
-  0%, 100% {
-    opacity: 0.4;
-    transform: scaleY(0.6);
-  }
-
-  50% {
-    opacity: 1;
-    transform: scaleY(1);
-  }
-}
-
-/* ==========================================
-   RESPONSIVE UPDATES
-========================================== */
-
-@media (max-width: 1050px) {
-  .team-hero-layout {
-    grid-template-columns: 1fr 1fr;
-    gap: 25px;
-  }
-
-  .hero-story-side {
-    padding: 25px 20px 25px 5px;
-  }
-}
-
-@media (max-width: 700px) {
-  .team-hero-layout {
-    grid-template-columns: 1fr;
-    gap: 45px;
-  }
-
-  .hero-story-side {
-    order: 1;
-    grid-row: 1;
-    border-right: 0;
-    border-bottom: 1px solid rgba(230, 179, 37, 0.25);
-    padding: 20px 5px 30px;
-    text-align: center;
-  }
-
-  .hero-service-side {
-    order: 2;
-    grid-row: 2;
-  }
-
-  .hero-scroll-cue {
-    bottom: 12px;
-    font-size: 7px;
-  }
-}
-
-/* Accessibility */
-@media (prefers-reduced-motion: reduce) {
-  .hero-story-side *,
-  .hero-scroll-cue *,
-  .carousel-progress span {
-    animation: none !important;
-  }
-}
-

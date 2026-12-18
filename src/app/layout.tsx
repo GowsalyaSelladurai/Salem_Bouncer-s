@@ -23,6 +23,11 @@ export const metadata: Metadata = {
   title: "Salem Bouncers – Bouncers & Event Management in Salem",
   description:
     "Book celebrity & VIP bouncers, lady bouncers, welcome girls, PSO, wedding events and stage decoration in Salem, Tamil Nadu.",
+  icons: {
+    icon: "/videos/images/salem-bouncers-logo.png",
+    shortcut: "/videos/images/salem-bouncers-logo.png",
+    apple: "/videos/images/salem-bouncers-logo.png",
+  },
 };
 
 export default function RootLayout({

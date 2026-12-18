@@ -6,6 +6,12 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { FaWhatsapp } from "react-icons/fa";
 import { FiPhone } from "react-icons/fi";
+import {
+  BUSINESS_PHONE_DISPLAY,
+  BUSINESS_PHONE_TEL,
+  BUSINESS_WHATSAPP_URL,
+} from "@/config/site";
+
  
 const LINKS = [
   ["/customer", "Home"],
@@ -15,6 +21,7 @@ const LINKS = [
   ["/customer/gallery", "Gallery"],
   ["/customer/about", "About"],
   ["/customer/contact", "Contact"],
+  ["/customer/track", "Track Booking"],
 ];
  
 const PHONE_NUMBER = "91YOURNUMBER";
@@ -73,7 +80,7 @@ export default function Header() {
               key={h}
               href={h}
               onClick={() => setO(false)}
-              className={`rounded px-3 py-2 text-sm transition-colors hover:text-brand ${
+               className={`whitespace-nowrap rounded px-2.5 py-2 text-sm transition-colors hover:text-brand ${
                 p === h ? "text-brand" : "text-stone-300"
               }`}
             >
@@ -102,6 +109,35 @@ export default function Header() {
               <FiPhone size={20} />
             </a>
           </div>
+           {/* WhatsApp and Phone (rendered only when a valid business phone is configured) */}
+          {(BUSINESS_WHATSAPP_URL || BUSINESS_PHONE_TEL) && (
+            <div className="mt-2 flex items-center gap-2 lg:ml-3 lg:mt-0">
+              {BUSINESS_WHATSAPP_URL && (
+                <a
+                  href={BUSINESS_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Chat with Salem Bouncers on WhatsApp (${BUSINESS_PHONE_DISPLAY})`}
+                  title={`WhatsApp ${BUSINESS_PHONE_DISPLAY}`}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-green-500/60 text-green-400 transition hover:bg-green-500 hover:text-white hover:shadow-[0_0_15px_rgba(34,197,94,0.5)]"
+                >
+                  <FaWhatsapp size={23} />
+                </a>
+              )}
+
+              {BUSINESS_PHONE_TEL && (
+                <a
+                  href={BUSINESS_PHONE_TEL}
+                  aria-label={`Call Salem Bouncers (${BUSINESS_PHONE_DISPLAY})`}
+                  title={`Call ${BUSINESS_PHONE_DISPLAY}`}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-400/60 text-amber-400 transition hover:bg-amber-400 hover:text-black hover:shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+                >
+                  <FiPhone size={20} />
+                </a>
+              )}
+            </div>
+          )}
+ 
  
           {/* Book Now */}
           <Link

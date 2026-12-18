@@ -175,7 +175,7 @@ export default function CustomerPaymentsTab({
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-2 rounded-lg bg-stone-50 p-3 sm:grid-cols-4">
               <div>
-                <span className="block text-[11px] text-stone-500">Quoted Estimate</span>
+                <span className="block text-[11px] text-stone-500">Quoted Amount</span>
                 <strong className="text-stone-700">
                   {selectedBooking.quotedAmountInr !== null
                     ? inr(selectedBooking.quotedAmountInr)
@@ -195,7 +195,7 @@ export default function CustomerPaymentsTab({
                 <strong className="text-green-700">{inr(selectedBooking.activeReceivedInr)}</strong>
               </div>
               <div>
-                <span className="block text-[11px] text-stone-500">Remaining</span>
+                <span className="block text-[11px] text-stone-500">Remaining Balance</span>
                 <strong>
                   {selectedBooking.outstandingInr !== null
                     ? inr(selectedBooking.outstandingInr)
@@ -210,22 +210,22 @@ export default function CustomerPaymentsTab({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const amt = Number(receivableAmount);
+                  const quoted = selectedBooking.quotedAmountInr;
+                  const exceedsQuotation = quoted !== null && amt > quoted;
                   onRequestConfirm({
-                    title: "Confirm Amount Due",
-                    description:
-                      "Once confirmed, the amount due is locked for audit accuracy and cannot be silently overwritten.",
+                    title: exceedsQuotation ? "Confirm Higher Amount Due" : "Confirm Amount Due",
+                    description: exceedsQuotation
+                      ? `The entered Amount Due (${inr(amt)}) exceeds the quoted amount (${inr(quoted)}). Continue only if the customer has agreed to this higher amount. The original quotation will remain unchanged.`
+                      : "Once confirmed, the amount due is locked for audit accuracy and cannot be silently overwritten.",
                     items: [
                       { label: "Booking", value: `${selectedBooking.referenceNumber} (${selectedBooking.fullName})` },
                       {
-                        label: "Quoted Estimate (Info)",
-                        value:
-                          selectedBooking.quotedAmountInr !== null
-                            ? inr(selectedBooking.quotedAmountInr)
-                            : "None",
+                        label: "Original Quoted Amount",
+                        value: quoted !== null ? inr(quoted) : "Not quoted",
                       },
                       { label: "Confirmed Amount Due", value: inr(amt) },
                     ],
-                    confirmLabel: "Confirm Amount Due",
+                    confirmLabel: exceedsQuotation ? "Confirm Higher Amount Due" : "Confirm Amount Due",
                     onConfirm: async () => {
                       const ok = await onRunMutation(
                         `/api/admin/finance/bookings/${encodeURIComponent(selectedBooking.bookingId)}/obligation`,

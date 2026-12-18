@@ -68,7 +68,7 @@ export default function TeamTestimonials() {
   return (
     <section
       id="testimonials"
-      className="testimonial-section relative isolate w-full overflow-hidden px-4 py-24 sm:px-6 lg:px-10 lg:py-32"
+      className="testimonial-section relative isolate w-full overflow-hidden px-4 py-24 sm:px-6 lg:px-10 lg:py-34"
     >
       {/* Animated background */}
       <div className="testimonial-bg pointer-events-none absolute inset-0">

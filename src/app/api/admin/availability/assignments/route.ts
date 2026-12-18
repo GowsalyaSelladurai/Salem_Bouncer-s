@@ -1,353 +1,344 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { STAFF, BOOKINGS } from "@/data/mock";
+import { requireAdmin } from "@/server/auth/admin-guard";
+import { prisma } from "@/server/db/prisma";
+import { withApiHandler } from "@/server/lib/http";
+import { assertAllowedOrigin } from "@/server/lib/request-guards";
+import { assignmentAdminService } from "@/server/modules/assignments/assignment.admin.service";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-function validDateRange(startAt: Date, endAt: Date) {
-  return (
-    Number.isFinite(startAt.getTime()) &&
-    Number.isFinite(endAt.getTime()) &&
-    startAt < endAt
-  );
-}
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function validStaff(id: number) {
-  return STAFF.some((staff) => staff.id === id);
-}
+/**
+ * GET /api/admin/availability/assignments
+ *
+ * Returns active and historical booking assignments
+ * in the format expected by AvailabilityPage.
+ */
+export async function GET(request: NextRequest) {
+  return withApiHandler(
+    "admin.availability.assignments.list",
+    async (req, { log }) => {
+      await requireAdmin(req);
 
-function getDate(value: unknown) {
-  if (typeof value !== "string" && typeof value !== "number") {
-    return new Date(NaN);
-  }
-
-  return new Date(value);
-}
-
-// Checks conflicts only within the requested date/time range.
-async function checkConflict(
-  db: typeof prisma,
-  staffId: number,
-  startAt: Date,
-  endAt: Date,
-  excludeId?: number
-): Promise<string | null> {
-  // Existing active assignment.
-  const assignment = await db.staffAssignment.findFirst({
-    where: {
-      staffId,
-      status: "ASSIGNED",
-      startAt: { lt: endAt },
-      endAt: { gt: startAt },
-      ...(excludeId ? { id: { not: excludeId } } : {}),
-    },
-  });
-
-  if (assignment) {
-    return "Staff already has another assigned event during this time.";
-  }
-
-  // Approved leave.
-  const leave = await db.staffLeave.findFirst({
-    where: {
-      staffId,
-      status: "APPROVED",
-      startAt: { lt: endAt },
-      endAt: { gt: startAt },
-    },
-  });
-
-  if (leave) {
-    return "Staff has approved leave during this time.";
-  }
-
-  // Admin-created unavailable period.
-  const unavailable = await db.staffAvailability.findFirst({
-    where: {
-      staffId,
-      status: "UNAVAILABLE",
-      startAt: { lt: endAt },
-      endAt: { gt: startAt },
-    },
-  });
-
-  if (unavailable) {
-    return "Staff is marked unavailable during this time.";
-  }
-
-  // No conflict means available by default.
-  return null;
-}
-
-// Get assignments.
-export async function GET() {
-  try {
-    const assignments = await prisma.staffAssignment.findMany({
-      include: { attendance: true },
-      orderBy: { startAt: "desc" },
-    });
-
-    return NextResponse.json({
-      assignments,
-      staff: STAFF,
-      bookings: BOOKINGS,
-    });
-  } catch (error) {
-    console.error("Assignment GET:", error);
-
-    return NextResponse.json(
-      {
-        error: "Unable to load assignments.",
-        details: String(error),
-      },
-      { status: 500 }
-    );
-  }
-}
-
-// Create one or multiple staff assignments.
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-
-    const rawIds: unknown[] = Array.isArray(body.staffIds)
-      ? body.staffIds
-      : [body.staffId];
-
-    const parsedIds = rawIds.map((value) => Number(value));
-
-    if (
-      parsedIds.length === 0 ||
-      parsedIds.some(
-        (id) => !Number.isInteger(id) || !validStaff(id)
-      )
-    ) {
-      return NextResponse.json(
-        { error: "Select valid staff members." },
-        { status: 400 }
-      );
-    }
-
-    // Remove duplicate staff IDs.
-    const staffIds = [...new Set(parsedIds)];
-
-    const bookingId = String(body.bookingId || "").trim();
-    const startAt = getDate(body.startAt);
-    const endAt = getDate(body.endAt);
-
-    if (!BOOKINGS.some((booking) => booking.id === bookingId)) {
-      return NextResponse.json(
-        { error: "Invalid booking. Select an existing booking." },
-        { status: 400 }
-      );
-    }
-
-    if (!validDateRange(startAt, endAt)) {
-      return NextResponse.json(
-        { error: "Invalid event date or time range." },
-        { status: 400 }
-      );
-    }
-
-    const result = await prisma.$transaction(async (tx) => {
-      const conflicts: {
-        staffId: number;
-        reason: string;
-      }[] = [];
-
-      // Validate every selected staff member first.
-      for (const staffId of staffIds) {
-        const conflict = await checkConflict(
-          tx as unknown as typeof prisma,
-          staffId,
-          startAt,
-          endAt
-        );
-
-        if (conflict) {
-          conflicts.push({
-            staffId,
-            reason: conflict,
-          });
-        }
-      }
-
-      // Do not create partial assignments.
-      if (conflicts.length > 0) {
-        return {
-          conflicts,
-          assignments: [],
-        };
-      }
-
-      const createdAssignments = [];
-
-      for (const staffId of staffIds) {
-        const assignment = await tx.staffAssignment.create({
-          data: {
-            staffId,
-            bookingId,
-            startAt,
-            endAt,
-            location: String(body.location || "").trim() || null,
-            notes: String(body.notes || "").trim() || null,
-            status: "ASSIGNED",
+      const rows = await prisma.bookingAssignment.findMany({
+        where: {
+          booking: {
+            status: {
+              notIn: ["CANCELLED", "COMPLETED"],
+            },
           },
-          include: { attendance: true },
-        });
-
-        createdAssignments.push(assignment);
-      }
-
-      return {
-        conflicts: [],
-        assignments: createdAssignments,
-      };
-    });
-
-    if (result.conflicts.length > 0) {
-      return NextResponse.json(
-        {
-          error: "Some staff members cannot be assigned.",
-          conflicts: result.conflicts,
         },
-        { status: 409 }
-      );
-    }
+        orderBy: {
+          assignedAt: "desc",
+        },
+        select: {
+          id: true,
+          bookingId: true,
+          staffProfileId: true,
+          status: true,
+          eventStartAt: true,
+          eventEndAt: true,
+          notes: true,
+          assignedAt: true,
+          staffProfile: {
+            select: {
+              displayName: true,
+              code: true,
+            },
+          },
+          booking: {
+            select: {
+              referenceNumber: true,
+              fullName: true,
+              eventType: true,
+              eventDate: true,
+              endDate: true,
+              startTime: true,
+              durationLabel: true,
+              venue: true,
+            },
+          },
+        },
+      });
 
-    return NextResponse.json(
-      {
-        message: "Staff assigned successfully.",
-        assignments: result.assignments,
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error("Assignment POST:", error);
+      const assignments = rows.map((item) => ({
+        id: item.id,
+        staffId: item.staffProfileId,
+        staffName: item.staffProfile.displayName,
+        staffCode: item.staffProfile.code,
+        bookingId: item.bookingId,
+        bookingReference: item.booking.referenceNumber,
+        customer: item.booking.fullName,
+        service: item.booking.eventType,
+        startAt:
+          item.eventStartAt?.toISOString() ??
+          item.booking.eventDate.toISOString(),
+        endAt:
+          item.eventEndAt?.toISOString() ??
+          item.booking.endDate?.toISOString() ??
+          item.booking.eventDate.toISOString(),
+        location: item.booking.venue,
+        notes: item.notes,
+        assignedAt: item.assignedAt.toISOString(),
+        status:
+          item.status === "ACTIVE"
+            ? "ASSIGNED"
+            : item.status === "REPLACED"
+              ? "REMOVED"
+              : "REMOVED",
+      }));
 
-    return NextResponse.json(
-      {
-        error: "Unable to create assignments.",
-        details: String(error),
-      },
-      { status: 500 }
-    );
-  }
-}
-
-// Remove or replace an assigned staff member.
-export async function PATCH(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const id = Number(body.id);
-
-    if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json(
-        { error: "Invalid assignment ID." },
-        { status: 400 }
-      );
-    }
-
-    const existing = await prisma.staffAssignment.findUnique({
-      where: { id },
-    });
-
-    if (!existing || existing.status !== "ASSIGNED") {
-      return NextResponse.json(
-        { error: "Active assignment not found." },
-        { status: 404 }
-      );
-    }
-
-    // Remove assignment.
-    if (body.action === "remove") {
-      const updated = await prisma.staffAssignment.update({
-        where: { id },
-        data: { status: "REMOVED" },
-        include: { attendance: true },
+      log.info("admin availability assignments loaded", {
+        assignmentCount: assignments.length,
+        activeCount: assignments.filter(
+          (item) => item.status === "ASSIGNED",
+        ).length,
       });
 
       return NextResponse.json({
-        message: "Staff removed from booking.",
-        assignment: updated,
+        assignments,
       });
-    }
+    },
+  )(request);
+}
 
-    // Replace assigned staff.
-    if (body.action === "replace") {
-      const newStaffId = Number(body.staffId);
+/**
+ * POST /api/admin/availability/assignments
+ *
+ * Assigns one staff member to an existing booking.
+ *
+ * The booking's saved event interval is authoritative.
+ */
+export async function POST(request: NextRequest) {
+  return withApiHandler(
+    "admin.availability.assignments.create",
+    async (req, { log }) => {
+      assertAllowedOrigin(req.headers);
+
+      const admin = await requireAdmin(req);
+      const body = await req.json();
+
+      const bookingId = String(body.bookingId ?? "").trim();
+
+      const rawStaffIds: unknown[] = Array.isArray(body.staffIds)
+        ? body.staffIds
+        : [body.staffId];
+
+      const staffIds = [
+        ...new Set(
+          rawStaffIds
+            .filter(
+              (id): id is string =>
+                typeof id === "string" && id.trim().length > 0,
+            )
+            .map((id) => id.trim()),
+        ),
+      ];
+
+      const notes = String(body.notes ?? "").trim();
+
+      if (!UUID_REGEX.test(bookingId)) {
+        return NextResponse.json(
+          {
+            error:
+              "Select an existing customer booking before assigning staff.",
+          },
+          { status: 400 },
+        );
+      }
 
       if (
-        !Number.isInteger(newStaffId) ||
-        !validStaff(newStaffId)
+        staffIds.length === 0 ||
+        staffIds.some((id) => !UUID_REGEX.test(id))
       ) {
         return NextResponse.json(
-          { error: "Invalid replacement staff member." },
-          { status: 400 }
+          { error: "Select valid active staff members." },
+          { status: 400 },
         );
       }
 
-      if (newStaffId === existing.staffId) {
-        return NextResponse.json({
-          message: "This staff member is already assigned.",
-          assignment: existing,
-        });
+      if (notes.length > 500) {
+        return NextResponse.json(
+          { error: "Assignment notes must not exceed 500 characters." },
+          { status: 400 },
+        );
       }
 
-      const result = await prisma.$transaction(async (tx) => {
-        const conflict = await checkConflict(
-          tx as unknown as typeof prisma,
-          newStaffId,
-          existing.startAt,
-          existing.endAt
-        );
-
-        if (conflict) {
-          return {
-            conflict,
-            assignment: null,
-          };
-        }
-
-        const updated = await tx.staffAssignment.update({
-          where: { id },
-          data: { staffId: newStaffId },
-          include: { attendance: true },
-        });
-
-        return {
-          conflict: null,
-          assignment: updated,
-        };
+      const booking = await prisma.booking.findUnique({
+        where: {
+          id: bookingId,
+        },
+        select: {
+          id: true,
+          status: true,
+        },
       });
 
-      if (result.conflict) {
+      if (!booking) {
         return NextResponse.json(
-          { error: result.conflict },
-          { status: 409 }
+          { error: "Booking not found." },
+          { status: 404 },
         );
       }
+
+      if (
+        booking.status === "CANCELLED" ||
+        booking.status === "COMPLETED"
+      ) {
+        return NextResponse.json(
+          {
+            error: `Cannot assign staff to a ${booking.status} booking.`,
+          },
+          { status: 400 },
+        );
+      }
+
+      // Use the existing assignment service.
+      // It checks staff activity, required services,
+      // unavailability and overlapping assignments.
+      const result = await assignmentAdminService.assignStaff(
+        bookingId,
+        {
+          staffIds,
+          notes: notes || undefined,
+          markStaffAssigned: false,
+        },
+        admin,
+        log,
+      );
+
+      const assignments = result.activeAssignments.map((item) => ({
+        id: item.id,
+        staffId: item.staffProfileId,
+        staffName: item.staffName,
+        staffCode: item.staffCode,
+        bookingId: item.bookingId,
+        startAt: item.eventStartAt,
+        endAt: item.eventEndAt,
+        notes: item.notes,
+        status: "ASSIGNED",
+      }));
+
+      return NextResponse.json(
+        {
+          message: "Staff assigned successfully.",
+          assignments,
+          booking: {
+            id: result.bookingId,
+            referenceNumber: result.referenceNumber,
+            status: result.status,
+          },
+        },
+        { status: 201 },
+      );
+    },
+  )(request);
+}
+
+/**
+ * PATCH /api/admin/availability/assignments
+ *
+ * Removes an active assignment without deleting its history.
+ */
+export async function PATCH(request: NextRequest) {
+  return withApiHandler(
+    "admin.availability.assignments.update",
+    async (req, { log }) => {
+      assertAllowedOrigin(req.headers);
+
+      const admin = await requireAdmin(req);
+      const body = await req.json();
+
+      const id = String(body.id ?? "").trim();
+      const action = String(body.action ?? "").toLowerCase();
+
+      if (!UUID_REGEX.test(id)) {
+        return NextResponse.json(
+          { error: "Invalid assignment ID." },
+          { status: 400 },
+        );
+      }
+
+      if (action !== "remove") {
+        return NextResponse.json(
+          {
+            error:
+              "Invalid action. Only remove is supported here. Use the booking replacement API to replace staff.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const assignment =
+        await prisma.bookingAssignment.findUnique({
+          where: {
+            id,
+          },
+          select: {
+            id: true,
+            bookingId: true,
+            staffProfileId: true,
+            status: true,
+            staffProfile: {
+              select: {
+                displayName: true,
+              },
+            },
+          },
+        });
+
+      if (!assignment) {
+        return NextResponse.json(
+          { error: "Assignment not found." },
+          { status: 404 },
+        );
+      }
+
+      if (assignment.status !== "ACTIVE") {
+        return NextResponse.json(
+          {
+            error: "This assignment is no longer active.",
+          },
+          { status: 409 },
+        );
+      }
+
+      const updated = await prisma.bookingAssignment.update({
+        where: {
+          id,
+        },
+        data: {
+          status: "CANCELLED",
+        },
+        select: {
+          id: true,
+          status: true,
+          bookingId: true,
+          staffProfileId: true,
+        },
+      });
+
+      log.info("admin booking assignment removed", {
+        assignmentId: updated.id,
+        bookingId: updated.bookingId,
+        staffProfileId: updated.staffProfileId,
+        staffName: assignment.staffProfile.displayName,
+        adminId: admin.adminId,
+      });
 
       return NextResponse.json({
-        message: "Staff replaced successfully.",
-        assignment: result.assignment,
+        message: "Assignment removed successfully.",
+        assignment: {
+          id: updated.id,
+          bookingId: updated.bookingId,
+          staffId: updated.staffProfileId,
+          status: "REMOVED",
+        },
       });
-    }
-
-    return NextResponse.json(
-      { error: "Action must be replace or remove." },
-      { status: 400 }
-    );
-  } catch (error) {
-    console.error("Assignment PATCH:", error);
-
-    return NextResponse.json(
-      {
-        error: "Unable to update assignment.",
-        details: String(error),
-      },
-      { status: 500 }
-    );
-  }
+    },
+  )(request);
 }

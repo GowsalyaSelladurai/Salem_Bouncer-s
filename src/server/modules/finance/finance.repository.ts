@@ -218,6 +218,7 @@ export const financeRepository = {
           displayName: true,
           isActive: true,
           commissionPercentOverride: true,
+          internalSalaryInr: true,
         },
       }),
       prisma.booking.findMany({
