@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const formData = await request.formData();
-    const title = String(formData.get("title") ?? "").trim() || "Gallery Image";
+    const title = String(formData.get("title") ?? "").trim();
     const category = String(formData.get("category") ?? "").trim();
     if (!category) {
       return NextResponse.json({ error: "Please select a category" }, { status: 400 });

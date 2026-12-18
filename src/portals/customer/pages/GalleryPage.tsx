@@ -1223,21 +1223,28 @@ export default function GalleryPage() {
         /* ===== IMAGE VIEWER (fits any screen, close button always visible) ===== */
         .viewer-backdrop {
           position: fixed;
-          z-index: 110;
-          inset: 0;
+          /* Keep the site's main navigation visible; the viewer starts below it. */
+          --gallery-viewer-top: 104px;
+          z-index: 1200;
+          top: var(--gallery-viewer-top);
+          right: 0;
+          bottom: 0;
+          left: 0;
           width: 100%;
-          height: 100vh;
-          height: 100dvh;
-          padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+          height: calc(100vh - var(--gallery-viewer-top));
+          height: calc(100dvh - var(--gallery-viewer-top));
+          padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
           display: flex;
           align-items: center;
           justify-content: center;
           overflow: hidden;
+          overscroll-behavior: contain;
           background: rgba(27,28,27,.95);
           backdrop-filter: blur(12px);
           animation: fadeIn .2s;
         }
         .viewer-content {
+          position: relative;
           width: min(100%, 1100px);
           max-height: 100%;
           height: 100%;
@@ -1246,14 +1253,20 @@ export default function GalleryPage() {
           flex-direction: column;
         }
         .viewer-topbar {
-          flex: 0 0 auto;
+          position: absolute;
+          z-index: 4;
+          top: 12px;
+          left: 16px;
+          right: 16px;
           display: flex;
           justify-content: space-between;
-          align-items: center;
+          align-items: flex-start;
           gap: 14px;
-          margin-bottom: 12px;
+          margin: 0;
           color: white;
+          pointer-events: none;
         }
+        .viewer-topbar > * { pointer-events: auto; }
         .viewer-title { min-width: 0; }
         .viewer-topbar span { color: var(--yellow); font-size: 9px; font-weight: 900; letter-spacing: 1.6px; text-transform: uppercase; }
         .viewer-topbar h3 { margin: 5px 0 0; font-family: var(--font-space); font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1274,6 +1287,7 @@ export default function GalleryPage() {
         .viewer-image-wrap {
           flex: 1 1 auto;
           min-height: 0;
+          height: 100%;
           position: relative;
           display: flex;
           justify-content: center;
@@ -1287,7 +1301,23 @@ export default function GalleryPage() {
         .viewer-arrow:hover { transform: translateY(-50%) scale(1.1); }
         .viewer-prev { left: 18px; }
         .viewer-next { right: 18px; }
-        .viewer-footer { flex: 0 0 auto; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: rgba(255,255,255,.6); font-size: 9px; font-weight: 900; letter-spacing: 1px; }
+        .viewer-footer {
+          position: absolute;
+          z-index: 4;
+          left: 16px;
+          right: 16px;
+          bottom: 10px;
+          min-height: 24px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          color: rgba(255,255,255,.72);
+          font-size: 9px;
+          font-weight: 900;
+          letter-spacing: 1px;
+          pointer-events: none;
+        }
 
         .toast { position: fixed; z-index: 150; right: 25px; bottom: 25px; min-height: 52px; padding: 0 17px; border: 1px solid #e9e9e1; border-radius: 13px; display: flex; align-items: center; gap: 11px; color: #333; background: white; box-shadow: 0 12px 35px rgba(0,0,0,.12); font-size: 11px; font-weight: 800; animation: toastIn .3s; }
         .toast > span { width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; color: #333; background: var(--yellow); }
@@ -1327,6 +1357,7 @@ export default function GalleryPage() {
         }
 
         @media (max-width:760px) {
+          .viewer-backdrop { --gallery-viewer-top: 82px; }
           .gallery-header { min-height: 70px; }
           .header-right { gap: 10px; }
           .live-indicator { display: none; }
@@ -1355,6 +1386,7 @@ export default function GalleryPage() {
         }
 
         @media (max-width:480px) {
+          .viewer-backdrop { --gallery-viewer-top: 72px; }
           .gallery-page { padding-left: 17px; padding-right: 17px; }
           .brand-name { font-size: 11px; }
           .brand-subtitle { font-size: 8px; }
@@ -1384,14 +1416,14 @@ export default function GalleryPage() {
           .card-bottom i svg { width: 15px; }
           .bottom-banner { padding: 25px 20px; }
           .banner-content h2 { font-size: 38px; }
-          .viewer-backdrop { padding-left: 10px; padding-right: 10px; }
-          .viewer-topbar { margin-bottom: 8px; }
+          .viewer-backdrop { padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
+          .viewer-topbar { top: 8px; left: 10px; right: 10px; margin: 0; }
           .viewer-topbar h3 { font-size: 16px; }
           .viewer-close { width: 40px; height: 40px; }
           .viewer-arrow { width: 36px; height: 36px; }
           .viewer-prev { left: 8px; }
           .viewer-next { right: 8px; }
-          .viewer-footer { min-height: 38px; font-size: 7px; }
+          .viewer-footer { left: 10px; right: 10px; bottom: 7px; min-height: 20px; font-size: 7px; }
           .toast { left: 15px; right: 15px; bottom: 15px; }
         }
 
@@ -1399,7 +1431,7 @@ export default function GalleryPage() {
         @media (max-height:520px) {
           .viewer-topbar { margin-bottom: 6px; }
           .viewer-topbar h3 { display: none; }
-          .viewer-footer { min-height: 30px; }
+          .viewer-footer { min-height: 20px; }
           .viewer-close { width: 38px; height: 38px; }
         }
 

@@ -70,7 +70,11 @@ const cardVariants = {
 
 /* Put your real bouncer photos here (files inside /public), e.g. ["/bouncers/1.jpg", "/bouncers/2.jpg", "/bouncers/3.jpg"].
    If this list is empty, the hero uses your Security / Team / Events gallery photos. */
-const HERO_PHOTOS: string[] = [];
+const HERO_PHOTOS: string[] = [
+  "/images/gallery/event-security.png",
+  "/images/gallery/personal-security.jpg",
+  "/images/gallery/welcome-staff.jpg",
+];
 
 const SERVICES = [
   { title: "Event Security", text: "Trained guards for concerts, weddings and public events.", cls: "sb-ico-a", icon: <ShieldCheck size={26} /> },
@@ -1263,7 +1267,7 @@ export default function GalleryPage() {
                   transition={{ type: "spring", stiffness: 90, damping: 16 }}
                 >
                   <img src={photo.url} alt={photo.title} />
-                  <span>{photo.category}</span>
+                  <span>Salem Bouncers</span>
                 </motion.div>
               );
             })}
