@@ -51,6 +51,7 @@ export default function Team() {
       (!f.service || s.service === f.service) &&
       (!f.gender || s.gender === f.gender) &&
       s.height >= f.h &&
+      s.weight !== null &&
       s.weight >= f.w
   );
 

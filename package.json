@@ -17,6 +17,8 @@
     "db:migrate:status": "prisma migrate status",
     "db:studio": "prisma studio",
     "admin:provision": "node scripts/provision-admin.mjs",
+    "db:seed:initial": "node scripts/seed-initial-data.mjs",
+    "db:configure:demo": "node scripts/configure-demo-data.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run tests/integration"

@@ -398,22 +398,39 @@ export const bookingRepository = {
           });
         }
 
+        const selectedServiceIds = services.map((s) => s.id);
+
         // 2. Validate consultancy staff selections (if provided).
         let staffRows: { id: string; displayName: string; consultancyPriceInr: number | null }[] = [];
         if (record.bookingModel === "CONSULTANCY" && record.selectedStaffIds.length > 0) {
-          staffRows = await tx.staffProfile.findMany({
+          const matchedStaff = await tx.staffProfile.findMany({
             where: {
               id: { in: record.selectedStaffIds },
               isActive: true,
               isAvailableForConsultancy: true,
             },
-            select: { id: true, displayName: true, consultancyPriceInr: true },
+            select: {
+              id: true,
+              displayName: true,
+              consultancyPriceInr: true,
+              services: {
+                where: { serviceId: { in: selectedServiceIds } },
+                select: { serviceId: true },
+              },
+            },
           });
-          if (staffRows.length !== record.selectedStaffIds.length) {
+          if (matchedStaff.length !== record.selectedStaffIds.length) {
             throw validationError({
               selectedStaffIds: "One or more selected staff members are invalid or unavailable.",
             });
           }
+          if (matchedStaff.some((st) => st.services.length === 0)) {
+            throw validationError({
+              selectedStaffIds:
+                "One or more selected staff members are not associated with the selected service(s).",
+            });
+          }
+          staffRows = matchedStaff;
 
           const bookingInterval = parseIntervalOrThrow({
             eventDate: record.eventDate,
@@ -438,15 +455,30 @@ export const bookingRepository = {
         let packageRows: { id: string; name: string; priceInr: number }[] = [];
         if (record.bookingModel === "PACKAGE") {
           const packageIds = record.selectedPackages.map((p) => p.packageId);
-          packageRows = await tx.servicePackage.findMany({
+          const matchedPackages = await tx.servicePackage.findMany({
             where: { id: { in: packageIds }, isActive: true },
-            select: { id: true, name: true, priceInr: true },
+            select: {
+              id: true,
+              name: true,
+              priceInr: true,
+              includedServices: {
+                where: { serviceId: { in: selectedServiceIds } },
+                select: { serviceId: true },
+              },
+            },
           });
-          if (packageRows.length !== packageIds.length) {
+          if (matchedPackages.length !== packageIds.length) {
             throw validationError({
               selectedPackages: "One or more selected packages are invalid or unavailable.",
             });
           }
+          if (matchedPackages.some((pkg) => pkg.includedServices.length === 0)) {
+            throw validationError({
+              selectedPackages:
+                "One or more selected packages do not apply to the selected service(s).",
+            });
+          }
+          packageRows = matchedPackages;
         }
 
         const packageById = new Map(packageRows.map((p) => [p.id, p]));

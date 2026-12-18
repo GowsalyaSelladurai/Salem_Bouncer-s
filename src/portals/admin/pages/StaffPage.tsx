@@ -51,6 +51,15 @@ function emptyForm(services: PublicServiceItem[]): StaffFormState {
   };
 }
 
+function isProfileIncomplete(item: AdminStaffItem): boolean {
+  return (
+    item.weightKg === null ||
+    !item.specialization?.trim() ||
+    !item.languages?.trim() ||
+    !item.location?.trim()
+  );
+}
+
 function formFromItem(item: AdminStaffItem): StaffFormState {
   const gender = item.gender === "Female" || item.gender === "Other" ? item.gender : "Male";
   return {
@@ -59,11 +68,11 @@ function formFromItem(item: AdminStaffItem): StaffFormState {
     serviceCategory: item.serviceCategory,
     gender,
     heightCm: String(item.heightCm),
-    weightKg: String(item.weightKg),
+    weightKg: item.weightKg !== null ? String(item.weightKg) : "",
     experienceYears: String(item.experienceYears),
-    specialization: item.specialization,
-    languages: item.languages,
-    location: item.location,
+    specialization: item.specialization ?? "",
+    languages: item.languages ?? "",
+    location: item.location ?? "",
     description: item.description ?? "",
     consultancyPriceInr: item.consultancyPriceInr !== null ? String(item.consultancyPriceInr) : "",
     isAvailableForConsultancy: item.isAvailableForConsultancy,
@@ -127,7 +136,8 @@ export default function StaffAdminPage() {
         item.displayName.toLowerCase().includes(q) ||
         item.code.toLowerCase().includes(q) ||
         item.serviceCategory.toLowerCase().includes(q) ||
-        item.location.toLowerCase().includes(q)
+        (item.location ?? "").toLowerCase().includes(q) ||
+        (item.applicationRef ?? "").toLowerCase().includes(q)
       );
     });
   }, [data, search, activeFilter]);
@@ -159,6 +169,14 @@ export default function StaffAdminPage() {
 
   const handleToggleActive = async (item: AdminStaffItem) => {
     setFeedback(null);
+    setError(null);
+    if (!item.isActive && isProfileIncomplete(item)) {
+      setError(
+        `Complete weight, specialization, languages, and location before activating ${item.displayName}.`,
+      );
+      openEdit(item);
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/staff/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
@@ -352,9 +370,21 @@ export default function StaffAdminPage() {
                         </div>
                       )}
                       <div>
-                        <p className="font-semibold text-neutral-900">{s.displayName}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-semibold text-neutral-900">{s.displayName}</p>
+                          {s.applicationId && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                              From Hire{s.applicationRef ? ` · ${s.applicationRef}` : ""}
+                            </span>
+                          )}
+                          {isProfileIncomplete(s) && (
+                            <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">
+                              Incomplete
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-stone-500">
-                          {s.code} · {s.location}
+                          {s.code} · {s.location ?? "Location not set"}
                         </p>
                       </div>
                     </div>
@@ -362,12 +392,12 @@ export default function StaffAdminPage() {
                   <td className="td">
                     <p className="font-medium">{s.serviceCategory}</p>
                     <p className="text-xs text-stone-500">
-                      {s.services.length > 0 ? s.services.map((sv) => sv.name).join(", ") : s.specialization}
+                      {s.services.length > 0 ? s.services.map((sv) => sv.name).join(", ") : s.specialization ?? "Specialization not set"}
                     </p>
                   </td>
                   <td className="td text-xs">
                     <p>
-                      {s.heightCm} cm / {s.weightKg} kg · {s.gender}
+                      {s.heightCm} cm / {s.weightKg !== null ? `${s.weightKg} kg` : "Weight not set"} · {s.gender}
                     </p>
                     <p className="text-stone-500">{s.experienceYears} yrs exp</p>
                   </td>

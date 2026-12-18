@@ -29,11 +29,6 @@ import {
   Zap,
 } from "lucide-react";
 
-import { DM_Sans, Space_Grotesk } from "next/font/google";
-
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm" });
-const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
-
 type GalleryImage = {
   id: number;
   title: string;
@@ -300,7 +295,7 @@ export default function GalleryPage() {
 
   return (
     <main
-      className={`${dmSans.variable} ${spaceGrotesk.variable} gallery-page`}
+      className="gallery-page"
       onMouseMove={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         setMousePosition({
@@ -702,7 +697,7 @@ export default function GalleryPage() {
             radial-gradient(circle at 80% 8%, rgba(245,204,40,.15), transparent 25%),
             radial-gradient(circle at 8% 55%, rgba(255,255,255,.8), transparent 30%),
             #f1f1ed;
-          font-family: var(--font-dm), sans-serif;
+          font-family: var(--font-inter), system-ui, sans-serif;
         }
 
         .cursor-glow {
@@ -764,7 +759,7 @@ export default function GalleryPage() {
 
         .brand-name, .brand-subtitle { display: block; }
         .brand-name {
-          font-family: var(--font-space), sans-serif;
+          font-family: var(--font-manrope), system-ui, sans-serif;
           font-size: 14px;
           font-weight: 800;
           letter-spacing: 1.3px;
@@ -841,7 +836,7 @@ export default function GalleryPage() {
         }
         .hero-copy h1 {
           margin: 25px 0 20px;
-          font-family: var(--font-space), sans-serif;
+          font-family: var(--font-manrope), system-ui, sans-serif;
           font-size: clamp(45px,5.6vw,78px);
           line-height: 1.03;
           letter-spacing: -4px;
@@ -874,7 +869,7 @@ export default function GalleryPage() {
         .hero-note { display: flex; align-items: center; gap: 9px; color: #858781; font-size: 11px; font-weight: 700; }
         .hero-note svg { color: #a58a1d; }
         .hero-index { margin-top: 55px; display: flex; align-items: center; gap: 12px; color: #a1a29c; font-size: 9px; font-weight: 900; letter-spacing: 2px; }
-        .hero-index b { color: #333; font-family: var(--font-space); font-size: 15px; }
+        .hero-index b { color: #333; font-family: var(--font-dm-sans), system-ui, sans-serif; font-size: 15px; }
         .hero-index span { width: 42px; height: 1px; background: #c8c8c0; }
 
         /* ADVANCED FEATURED GALLERY STYLES */
@@ -1085,7 +1080,7 @@ export default function GalleryPage() {
         .floating-sticker b, .floating-sticker span { display: block; }
         .floating-sticker b { font-size: 10px; letter-spacing: 1px; }
         .floating-sticker span { margin-top: 4px; color: #969790; font-size: 8px; letter-spacing: 1.2px; }
-        .visual-watermark { position: absolute; z-index: -1; right: -25px; bottom: -53px; color: rgba(40,40,35,.06); font-family: var(--font-space); font-size: 115px; font-weight: 800; }
+        .visual-watermark { position: absolute; z-index: -1; right: -25px; bottom: -53px; color: rgba(40,40,35,.06); font-family: var(--font-manrope), system-ui, sans-serif; font-size: 115px; font-weight: 600; }
         .orbit { position: absolute; z-index: -1; border: 1px solid rgba(205,174,43,.35); border-radius: 50%; pointer-events: none; }
         .orbit-one { width: 108px; height: 108px; top: -35px; right: -28px; animation: orbit 18s linear infinite; }
         .orbit-two { width: 58px; height: 58px; top: -13px; right: -4px; border-style: dashed; animation: orbit 12s linear infinite reverse; }
@@ -1109,27 +1104,27 @@ export default function GalleryPage() {
         .stat-icon { width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; display: grid; place-items: center; color: #705b10; background: #fff2b5; }
         .stat-icon.dark { color: var(--yellow); background: #343636; }
         .stat-card span { display: block; color: #92938d; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
-        .stat-card strong { display: block; margin-top: 8px; font-family: var(--font-space); font-size: 25px; font-weight: 800; }
+        .stat-card strong { display: block; margin-top: 8px; font-family: var(--font-manrope), system-ui, sans-serif; font-size: 25px; font-weight: 600; }
         .stat-arrow { margin-left: auto; color: #c4c4bc; }
         .stat-special { border-color: #e8d36f; background: #fff9df; }
 
         .collection-section { padding-bottom: 100px; }
         .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 25px; margin-bottom: 35px; }
         .section-eyebrow span { width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); }
-        .section-heading h2 { margin: 14px 0 9px; font-family: var(--font-space); font-size: clamp(33px,4vw,50px); line-height: 1.1; letter-spacing: -2px; }
+        .section-heading h2 { margin: 14px 0 9px; font-family: var(--font-manrope), system-ui, sans-serif; font-size: clamp(33px,4vw,50px); line-height: 1.15; letter-spacing: -0.02em; }
         .section-heading h2 em { color: #b39719; font-style: normal; }
         .section-heading p { margin: 0; color: #858780; font-size: 13px; line-height: 1.7; }
         .collection-count { display: flex; flex-direction: column; align-items: end; gap: 4px; }
-        .collection-count strong { font-family: var(--font-space); font-size: 35px; }
+        .collection-count strong { font-family: var(--font-manrope), system-ui, sans-serif; font-size: 35px; }
         .collection-count span { color: #92938d; font-size: 9px; font-weight: 900; letter-spacing: 1.4px; }
 
         .division-explorer { position: relative; margin: 42px 0 34px; padding: 34px 30px 28px; overflow: hidden; border: 1px solid rgba(220,190,75,.3); border-radius: 25px; background: radial-gradient(circle at 50% 45%,rgba(255,226,105,.16),transparent 42%),linear-gradient(135deg,#fff 0%,#f3f2ec 55%,#fff9df 100%); box-shadow: 0 18px 55px rgba(32,32,27,.055); }
         .division-explorer:before { content: ""; position: absolute; width: 420px; height: 420px; border: 1px solid rgba(209,177,52,.14); border-radius: 50%; left: 50%; top: 48%; transform: translate(-50%,-50%); pointer-events: none; }
         .division-heading { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: end; gap: 20px; max-width: 1180px; margin: 0 auto 10px; }
-        .division-heading h3 { margin: 11px 0 7px; font: 800 clamp(30px,4vw,45px)/1 var(--font-space); letter-spacing: -2px; color: #282a27; }
+        .division-heading h3 { margin: 11px 0 7px; font: 600 clamp(30px,4vw,45px)/1.1 var(--font-manrope), system-ui, sans-serif; letter-spacing: -0.02em; color: #282a27; }
         .division-heading h3 em { color: #b39719; font-style: normal; }
         .division-heading p { margin: 0; color: #888981; font-size: 12px; }
-        .division-counter { display: flex; align-items: baseline; gap: 5px; padding-bottom: 5px; color: #a4a49a; font: 700 12px var(--font-space); }
+        .division-counter { display: flex; align-items: baseline; gap: 5px; padding-bottom: 5px; color: #a4a49a; font: 500 12px var(--font-dm-sans), system-ui, sans-serif; }
         .division-counter strong { color: #292b27; font-size: 29px; }
         .division-stage { position: relative; z-index: 1; height: 340px; max-width: 1050px; margin: 0 auto; perspective: 1200px; touch-action: pan-y; }
         .division-card { width: min(330px,38vw); height: 285px; position: absolute; left: 50%; top: 22px; padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.55); border-radius: 20px; color: white; text-align: left; background: #292b27; box-shadow: 0 20px 42px rgba(30,30,25,.2); transform: translateX(calc(-50% + var(--division-offset) * 205px)) scale(var(--division-scale)) rotateY(calc(var(--division-offset) * -11deg)); transform-origin: center center; transition: transform .75s cubic-bezier(.2,.8,.2,1),opacity .55s,filter .55s,box-shadow .55s; cursor: pointer; }
@@ -1139,10 +1134,10 @@ export default function GalleryPage() {
         .division-card.active { border: 2px solid #f3d34d; box-shadow: 0 0 0 5px rgba(243,211,77,.16),0 25px 65px rgba(32,30,17,.27); filter: saturate(1.12); }
         .division-card-shade { position: absolute; inset: 0; background: linear-gradient(180deg,rgba(0,0,0,.36),transparent 35%,rgba(0,0,0,.82)); }
         .division-card-top { position: absolute; top: 17px; left: 17px; right: 17px; display: flex; justify-content: space-between; align-items: center; color: #ffdf65; }
-        .division-card-top b { color: rgba(255,255,255,.78); font: 700 11px var(--font-space); letter-spacing: 1px; }
+        .division-card-top b { color: rgba(255,255,255,.78); font: 500 11px var(--font-dm-sans), system-ui, sans-serif; letter-spacing: 0.5px; }
         .division-card-copy { position: absolute; left: 20px; right: 55px; bottom: 20px; display: flex; flex-direction: column; gap: 7px; }
-        .division-card-copy small { color: rgba(255,255,255,.64); font-size: 8px; font-weight: 900; letter-spacing: 1.4px; }
-        .division-card-copy strong { font: 800 21px/1.15 var(--font-space); }
+        .division-card-copy small { color: rgba(255,255,255,.64); font-size: 8px; font-weight: 600; letter-spacing: 1px; }
+        .division-card-copy strong { font: 600 21px/1.2 var(--font-manrope), system-ui, sans-serif; }
         .division-card-copy em { color: #ffdf65; font-size: 10px; font-style: normal; font-weight: 800; }
         .division-card-open { width: 37px; height: 37px; position: absolute; right: 17px; bottom: 20px; display: grid; place-items: center; border-radius: 50%; color: #272821; background: #f5d64e; transition: transform .35s; }
         .division-card.active .division-card-open { transform: rotate(45deg); }
@@ -1191,7 +1186,7 @@ export default function GalleryPage() {
         .gallery-card:hover .card-shade { background: linear-gradient(180deg,rgba(0,0,0,.43),transparent 28%,rgba(0,0,0,.1) 50%,rgba(0,0,0,.86)); }
         .card-top { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; align-items: center; justify-content: space-between; }
         .card-top span { max-width: 75%; padding: 7px 10px; overflow: hidden; border-radius: 7px; color: #262626; background: rgba(255,224,91,.96); font-size: 9px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
-        .card-top b { color: white; font-family: var(--font-space); font-size: 11px; }
+        .card-top b { color: white; font-family: var(--font-dm-sans), system-ui, sans-serif; font-size: 11px; }
         .card-bottom { position: absolute; right: 17px; bottom: 18px; display: flex; align-items: center; justify-content: flex-end; color: white; }
         .card-bottom i { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; color: #222; background: var(--yellow); font-style: normal; transition: .3s; }
         .gallery-card:hover .card-bottom i { transform: rotate(45deg) scale(1.08); }
@@ -1204,20 +1199,20 @@ export default function GalleryPage() {
         .skeleton-2 { grid-row: span 3; }
         .empty-state { min-height: 330px; padding: 40px; border: 1px dashed #d5d5cd; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(255,255,255,.55); }
         .empty-state > div { width: 68px; height: 68px; border-radius: 22px; display: grid; place-items: center; color: #8d791f; background: #fff2b5; }
-        .empty-state h3 { margin: 20px 0 7px; font-family: var(--font-space); font-size: 23px; }
+        .empty-state h3 { margin: 20px 0 7px; font-family: var(--font-manrope), system-ui, sans-serif; font-size: 23px; }
         .empty-state p { margin: 0 0 20px; color: #858780; font-size: 12px; }
 
         .bottom-banner { min-height: 285px; position: relative; overflow: hidden; padding: 43px 55px; border-radius: 23px; display: flex; align-items: center; justify-content: space-between; gap: 25px; background: var(--yellow); }
         .banner-content { position: relative; z-index: 1; }
         .banner-content > span { font-size: 9px; font-weight: 900; letter-spacing: 2px; }
-        .banner-content h2 { margin: 14px 0 10px; font-family: var(--font-space); font-size: clamp(35px,4vw,49px); line-height: 1; letter-spacing: -2px; }
+        .banner-content h2 { margin: 14px 0 10px; font-family: var(--font-manrope), system-ui, sans-serif; font-size: clamp(35px,4vw,49px); line-height: 1.1; letter-spacing: -0.02em; }
         .banner-content h2 em { color: #6f5c16; font-style: normal; }
         .banner-content p { max-width: 380px; margin: 0; color: #62541f; font-size: 12px; line-height: 1.7; }
         .banner-orb { position: absolute; width: 350px; height: 350px; top: -160px; right: 20%; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; }
         .banner-sparkle { position: absolute; right: 28%; top: 50%; color: rgba(255,255,255,.2); transform: translateY(-50%) rotate(-15deg); animation: slowSpin 25s linear infinite; }
 
         .gallery-footer { min-height: 100px; display: flex; align-items: center; justify-content: space-between; gap: 15px; color: #989991; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
-        .gallery-footer > div { display: flex; align-items: center; gap: 8px; color: #333; font-family: var(--font-space); font-size: 11px; }
+        .gallery-footer > div { display: flex; align-items: center; gap: 8px; color: #333; font-family: var(--font-inter), system-ui, sans-serif; font-size: 11px; }
         .gallery-footer > div svg { color: #a68d21; }
 
         /* ===== IMAGE VIEWER (fits any screen, close button always visible) ===== */
@@ -1256,7 +1251,7 @@ export default function GalleryPage() {
         }
         .viewer-title { min-width: 0; }
         .viewer-topbar span { color: var(--yellow); font-size: 9px; font-weight: 900; letter-spacing: 1.6px; text-transform: uppercase; }
-        .viewer-topbar h3 { margin: 5px 0 0; font-family: var(--font-space); font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .viewer-topbar h3 { margin: 5px 0 0; font-family: var(--font-manrope), system-ui, sans-serif; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .viewer-close {
           width: 44px;
           height: 44px;

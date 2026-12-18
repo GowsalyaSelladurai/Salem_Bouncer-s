@@ -24,7 +24,7 @@
 
 .sbx-admin-services .services-title {
   font-size: clamp(23px, 3vw, 34px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.7px;
 }
 
@@ -40,7 +40,7 @@
   border-radius: 12px;
   padding: 12px 20px;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   box-shadow: 0 8px 22px #bd985933;
   transition: .3s ease;
 }
@@ -73,7 +73,7 @@
 
 .sbx-admin-services .stat-label {
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -81,7 +81,7 @@
 
 .sbx-admin-services .stat-value {
   font-size: 29px;
-  font-weight: 800;
+  font-weight: 600;
   margin-top: 9px;
 }
 
@@ -95,7 +95,7 @@
 
 .sbx-admin-services .section-heading h2 {
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .sbx-admin-services .service-grid {
@@ -148,7 +148,7 @@
   color: #263440;
   background: #ffffffeb;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .sbx-admin-services .service-content {
@@ -157,7 +157,7 @@
 
 .sbx-admin-services .service-name {
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 600;
   margin-bottom: 8px;
 }
 
@@ -179,7 +179,7 @@
   padding: 9px;
   border-radius: 9px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   transition: .25s ease;
 }
 
@@ -219,12 +219,12 @@
 
 .sbx-admin-services .package-name {
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .sbx-admin-services .package-price {
   font-size: 27px;
-  font-weight: 800;
+  font-weight: 600;
   margin: 15px 0 8px;
   color: #a98448;
 }
@@ -372,7 +372,7 @@
 
 .sbx-admin-services .services-title {
   font-size: clamp(23px,3vw,34px);
-  font-weight: 850;
+  font-weight: 600;
   letter-spacing: -.8px;
   background: linear-gradient(100deg,#263440 15%,#9b7845 55%,#263440 90%);
   background-size: 200% auto;
@@ -401,7 +401,7 @@
   border-radius: 13px;
   padding: 12px 20px;
   font-size: 13px;
-  font-weight: 850;
+  font-weight: 600;
   box-shadow: 0 8px 22px #bd985933;
   transition: transform .35s, box-shadow .35s, background-position .6s;
   animation: goldFlow 5s ease infinite;
@@ -495,7 +495,7 @@
 
 .sbx-admin-services .stat-label {
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -503,7 +503,7 @@
 
 .sbx-admin-services .stat-value {
   font-size: clamp(25px,3vw,32px);
-  font-weight: 850;
+  font-weight: 600;
   margin-top: 9px;
   color: #9c7843;
   text-shadow: 0 3px 15px #bd985922;
@@ -522,7 +522,7 @@
 
 .sbx-admin-services .section-heading h2 {
   font-size: 19px;
-  font-weight: 850;
+  font-weight: 600;
   letter-spacing: -.3px;
 }
 
@@ -644,7 +644,7 @@
   background: #ffffffdf;
   backdrop-filter: blur(10px);
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 600;
   box-shadow: 0 4px 15px #00000012;
   transition: transform .35s,background .35s;
 }
@@ -664,7 +664,7 @@
 
 .sbx-admin-services .service-name {
   font-size: 16px;
-  font-weight: 850;
+  font-weight: 600;
   margin-bottom: 8px;
   transition: color .3s;
 }
@@ -695,7 +695,7 @@
   padding: 10px;
   border-radius: 10px;
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 600;
   transition: transform .3s,box-shadow .3s,background .3s;
 }
 
@@ -760,14 +760,14 @@
 
 .sbx-admin-services .package-name {
   font-size: 17px;
-  font-weight: 850;
+  font-weight: 600;
   position: relative;
   z-index: 1;
 }
 
 .sbx-admin-services .package-price {
   font-size: 27px;
-  font-weight: 850;
+  font-weight: 600;
   margin: 15px 0 8px;
   color: #a98448;
   position: relative;

@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Rajdhani:wght@400;500;600;700&display=swap');
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -73,9 +72,19 @@
     --sbx-muted: #777777;
     --sbx-border: rgba(217, 173, 85, .3);
 
-    --font-cinematic: 'Cinzel', serif;
-    --font-modern: 'Manrope', sans-serif;
-    --font-tech: 'Rajdhani', sans-serif;
+    --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-body: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-heading: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-highlight: var(--font-dm-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-cinematic: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-modern: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-tech: var(--font-dm-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-cinzel: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-montserrat: var(--font-dm-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-playfair: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-dm: var(--font-dm-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-space: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-header: var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
  
   .dark {
@@ -133,15 +142,19 @@
   
   body {
     background-color: #E8DDCE;
-    
+    font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-weight: 400;
+    line-height: 1.6;
     @apply antialiased bg-background text-foreground;
   }
  
   h1,
   h2,
   h3 {
-    
-    @apply font-display uppercase tracking-wide leading-tight;
+    font-family: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
   }
 
   }
@@ -149,9 +162,10 @@
   h4,
   h5,
   h6 {
-    font-family: var(--font-tech);
-    font-weight: 700;
-    letter-spacing: .04em;
+    font-family: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
   }
   
   a {
@@ -193,11 +207,11 @@
  
 @layer components {
   .btn {
-    @apply inline-block cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-center font-bold text-neutral-900 transition hover:bg-brand-dark;
+    @apply inline-block cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-center font-medium text-neutral-900 transition hover:bg-brand-dark;
   }
  
   .btn-o {
-    @apply inline-block rounded-lg border-2 border-brand px-5 py-2.5 font-bold transition hover:bg-brand hover:text-neutral-900;
+    @apply inline-block rounded-lg border-2 border-brand px-5 py-2.5 font-medium transition hover:bg-brand hover:text-neutral-900;
   }
  
   .btn-sm {
@@ -213,11 +227,12 @@
   }
  
   .label {
-    @apply mb-1 mt-3 block text-sm font-semibold;
+    @apply mb-1 mt-3 block text-sm font-medium;
   }
  
   .tag {
-    @apply mr-1 mt-1 inline-block rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs text-stone-600;
+    font-family: var(--font-dm-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    @apply mr-1 mt-1 inline-block rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-600;
   }
  
   .th {
@@ -765,7 +780,7 @@
 .arc-showcase-caption p {
   color: #e2bd75;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 2px;
   text-transform: uppercase;
 }
@@ -774,7 +789,7 @@
   margin-top: 8px;
   color: #fff;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.25;
 }
  
@@ -837,7 +852,7 @@
 .arc-showcase-controls span {
   color: #d6b46a;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 3px;
   white-space: nowrap;
 }
@@ -1128,7 +1143,7 @@
   background: rgba(0, 0, 0, 0.7);
   color: #f5d477;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.16em;
   backdrop-filter: blur(10px);
 }
@@ -1166,7 +1181,7 @@
 .spin-shutter-caption h3 {
   color: white;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.25;
 }
  
@@ -1202,7 +1217,7 @@
   right: 17px;
   color: rgba(255, 255, 255, 0.55);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.15em;
 }
  
@@ -1407,6 +1422,7 @@ body {
 ========================================= */
 
 .sb-navbar {
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
   position: sticky;
   top: 12px;
   z-index: 1000;
@@ -1458,10 +1474,10 @@ body {
 
 .sb-brand-name {
   display: block;
-  font-family: var(--font-cinzel), serif;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
   font-size: clamp(19px, 2vw, 27px);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.2;
   white-space: nowrap;
   color: #FAF9F6;
@@ -1481,10 +1497,10 @@ body {
   align-items: center;
   gap: 8px;
   padding-left: 40px;
-  font-family: var(--font-montserrat), sans-serif;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
   font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 2.2px;
+  font-weight: 500;
+  letter-spacing: 1.2px;
   line-height: 1.5;
   color: #D6D6D6;
   white-space: nowrap;
@@ -1539,10 +1555,10 @@ body {
   color: #FAF9F6;
   text-decoration: none;
   white-space: nowrap;
-  font-family: "Oswald", sans-serif;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: 1.2px;
+  letter-spacing: 0.2px;
   border-radius: 50px;
   transition: color 0.3s ease, transform 0.3s ease;
 }
@@ -1633,6 +1649,7 @@ body {
 
 @media (max-width: 800px) {
   .sb-navbar {
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
     top: 7px;
     width: 94%;
     border-radius: 25px;
@@ -1823,7 +1840,7 @@ body {
   color: #FAF9F6;
   font-family: var(--font-cinzel), serif;
   font-size: clamp(38px, 5.5vw, 76px);
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.12;
   letter-spacing: 1px;
   text-shadow: 0 5px 30px rgba(0,0,0,.5);
@@ -2244,7 +2261,7 @@ body {
   background: #E6B325;
   color: #111111;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .staff-card-avatar {

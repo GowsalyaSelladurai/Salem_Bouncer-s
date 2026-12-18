@@ -40,7 +40,7 @@ export default function TeamStaffCard({
             <div className="staff-card-tags">
               <span>{s.gender}</span>
               <span>{s.height} cm</span>
-              <span>{s.weight} kg</span>
+              {s.weight !== null && <span>{s.weight} kg</span>}
             </div>
  
             <div className="staff-card-experience">
@@ -70,11 +70,11 @@ export default function TeamStaffCard({
  
           <div className="staff-back-details">
             <p><span>HEIGHT</span>{s.height} cm</p>
-            <p><span>WEIGHT</span>{s.weight} kg</p>
+            <p><span>WEIGHT</span>{s.weight !== null ? `${s.weight} kg` : "—"}</p>
             <p><span>EXPERIENCE</span>{s.exp} years</p>
-            <p><span>SPECIALIZATION</span>{s.spec}</p>
-            <p><span>LANGUAGES</span>{s.lang}</p>
-            <p><span>LOCATION</span>{s.loc}</p>
+            <p><span>SPECIALIZATION</span>{s.spec ?? "—"}</p>
+            <p><span>LANGUAGES</span>{s.lang ?? "—"}</p>
+            <p><span>LOCATION</span>{s.loc ?? "—"}</p>
           </div>
  
           <div className="staff-back-actions">

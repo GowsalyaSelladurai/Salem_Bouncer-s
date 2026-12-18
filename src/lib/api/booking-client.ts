@@ -63,10 +63,28 @@ async function parseApiResponse<T>(response: Response): Promise<T> {
   });
 }
 
-export async function fetchBookingCatalog(signal?: AbortSignal): Promise<BookingCatalogData> {
+export interface BookingCatalogFilters {
+  eventDate?: string;
+  endDate?: string;
+  startTime?: string;
+  duration?: string;
+}
+
+export async function fetchBookingCatalog(
+  signal?: AbortSignal,
+  filters?: BookingCatalogFilters,
+): Promise<BookingCatalogData> {
+  const params = new URLSearchParams();
+  if (filters?.eventDate) params.set("eventDate", filters.eventDate);
+  if (filters?.endDate) params.set("endDate", filters.endDate);
+  if (filters?.startTime) params.set("startTime", filters.startTime);
+  if (filters?.duration) params.set("duration", filters.duration);
+  const query = params.toString();
+  const url = query ? `${BOOKING_CATALOG_ENDPOINT}?${query}` : BOOKING_CATALOG_ENDPOINT;
+
   let response: Response;
   try {
-    response = await fetch(BOOKING_CATALOG_ENDPOINT, { cache: "no-store", signal });
+    response = await fetch(url, { cache: "no-store", signal });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new BookingApiError({

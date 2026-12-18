@@ -156,4 +156,120 @@ export const notificationRepository = {
           )
         )`;
   },
+
+  async claimNextCustomerAck(options: ClaimOptions): Promise<ClaimedNotification | null> {
+    const onlyThisEnquiry = options.enquiryId
+      ? Prisma.sql`AND "id" = ${options.enquiryId}::uuid`
+      : Prisma.empty;
+
+    const rows = await prisma.$queryRaw<{ id: string; attempt: number }[]>(Prisma.sql`
+      UPDATE "Enquiry" SET
+        "customerAckStatus" = 'PROCESSING'::"NotificationStatus",
+        "customerAckLockedUntil" = now() + (${options.lockSeconds}::int * interval '1 second'),
+        "customerAckAttempts" = "customerAckAttempts" + 1,
+        "customerAckLastAttemptAt" = now(),
+        "updatedAt" = now()
+      WHERE "id" = (
+        SELECT "id" FROM "Enquiry"
+        WHERE "email" IS NOT NULL
+          AND btrim("email") <> ''
+          AND "customerAckAttempts" < ${options.maxAttempts}::int
+          AND (
+            (
+              "customerAckStatus" IN ('PENDING'::"NotificationStatus", 'FAILED'::"NotificationStatus")
+              AND "customerAckNextAttemptAt" <= now()
+            )
+            OR (
+              "customerAckStatus" = 'PROCESSING'::"NotificationStatus"
+              AND "customerAckLockedUntil" < now()
+            )
+          )
+          ${onlyThisEnquiry}
+        ORDER BY "submittedAt" ASC
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING "id", "customerAckAttempts"::int AS "attempt"
+    `);
+
+    return rows[0] ?? null;
+  },
+
+  async markCustomerAckSent(
+    id: string,
+    attempt: number,
+    providerMessageId: string | undefined,
+  ): Promise<boolean> {
+    const providerId = providerMessageId?.slice(0, 200) ?? null;
+    const updated = await prisma.$executeRaw`
+      UPDATE "Enquiry" SET
+        "customerAckStatus" = 'SENT'::"NotificationStatus",
+        "customerAckSentAt" = now(),
+        "customerAckNextAttemptAt" = NULL,
+        "customerAckLockedUntil" = NULL,
+        "customerAckLastError" = NULL,
+        "customerAckProviderMessageId" = ${providerId},
+        "updatedAt" = now()
+      WHERE "id" = ${id}::uuid
+        AND "customerAckStatus" = 'PROCESSING'::"NotificationStatus"
+        AND "customerAckAttempts" = ${attempt}::int`;
+    return updated > 0;
+  },
+
+  async markCustomerAckFailed(params: {
+    id: string;
+    attempt: number;
+    maxAttempts: number;
+    retryDelaySeconds: number;
+    error: string;
+  }): Promise<"FAILED" | "ABANDONED" | "STALE"> {
+    const abandon = params.attempt >= params.maxAttempts;
+    const error = params.error.slice(0, 500);
+
+    if (abandon) {
+      const updated = await prisma.$executeRaw`
+        UPDATE "Enquiry" SET
+          "customerAckStatus" = 'ABANDONED'::"NotificationStatus",
+          "customerAckNextAttemptAt" = NULL,
+          "customerAckLockedUntil" = NULL,
+          "customerAckLastError" = ${error},
+          "updatedAt" = now()
+        WHERE "id" = ${params.id}::uuid
+          AND "customerAckStatus" = 'PROCESSING'::"NotificationStatus"
+          AND "customerAckAttempts" = ${params.attempt}::int`;
+      return updated > 0 ? "ABANDONED" : "STALE";
+    }
+
+    const updated = await prisma.$executeRaw`
+      UPDATE "Enquiry" SET
+        "customerAckStatus" = 'FAILED'::"NotificationStatus",
+        "customerAckNextAttemptAt" = now() + (${params.retryDelaySeconds}::int * interval '1 second'),
+        "customerAckLockedUntil" = NULL,
+        "customerAckLastError" = ${error},
+        "updatedAt" = now()
+      WHERE "id" = ${params.id}::uuid
+        AND "customerAckStatus" = 'PROCESSING'::"NotificationStatus"
+        AND "customerAckAttempts" = ${params.attempt}::int`;
+    return updated > 0 ? "FAILED" : "STALE";
+  },
+
+  async abandonExhaustedCustomerAck(maxAttempts: number): Promise<number> {
+    return prisma.$executeRaw`
+      UPDATE "Enquiry" SET
+        "customerAckStatus" = 'ABANDONED'::"NotificationStatus",
+        "customerAckNextAttemptAt" = NULL,
+        "customerAckLockedUntil" = NULL,
+        "customerAckLastError" = COALESCE("customerAckLastError", 'Retry limit reached'),
+        "updatedAt" = now()
+      WHERE "email" IS NOT NULL
+        AND btrim("email") <> ''
+        AND "customerAckAttempts" >= ${maxAttempts}::int
+        AND (
+          "customerAckStatus" IN ('PENDING'::"NotificationStatus", 'FAILED'::"NotificationStatus")
+          OR (
+            "customerAckStatus" = 'PROCESSING'::"NotificationStatus"
+            AND "customerAckLockedUntil" < now()
+          )
+        )`;
+  },
 };

@@ -2254,7 +2254,7 @@
 
 .sbx-services-page .sbx-showcase-content h1 {
   color: #292C30 !important;
-  font-family: 'Cinzel', serif !important;
+  font-family: var(--font-manrope), system-ui, sans-serif !important;
   font-size: clamp(42px, 5vw, 70px) !important;
   line-height: 1.15 !important;
 }
@@ -2369,7 +2369,7 @@
 
 .sbx-services-page .sbx-showcase-floating-label span {
   color: #B4873D;
-  font-family: 'Cinzel',serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
 }
 
 .sbx-services-page .sbx-showcase-floating-label strong {
@@ -2387,7 +2387,7 @@
   display: block;
   margin: 25px 0 9px;
   color: #A87C32;
-  font-family: 'Rajdhani',sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: 2px;
 }
@@ -4327,7 +4327,7 @@ body:has(.sbx-services-page) {
   color: #263440 !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
-  font-family: Arial, Helvetica, sans-serif !important;
+  font-family: var(--font-inter), system-ui, sans-serif !important;
 }
 
 /* All service page sections */

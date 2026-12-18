@@ -106,7 +106,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
             </div>
 
             <div>
-              <h2 className="font-display text-xl font-bold uppercase tracking-[1.5px]">
+              <h2 className="font-header text-xl font-semibold tracking-tight">
                 SALEM
                 <span className="block text-[#E6B325]">
                   BOUNCERS

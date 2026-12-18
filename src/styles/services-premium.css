@@ -189,7 +189,7 @@
   color: #f5d47d !important;
 
   font-size: 12px !important;
-  font-weight: 800 !important;
+  font-weight: 600 !important;
   backdrop-filter: blur(10px) !important;
 
   transform: translateZ(55px) !important;
@@ -242,7 +242,7 @@
   color: #f8f2e5 !important;
   font-size: 19px !important;
   line-height: 1.35 !important;
-  font-weight: 800 !important;
+  font-weight: 600 !important;
   transition: color 300ms ease !important;
 }
 
@@ -275,7 +275,7 @@
 
   color: #e9c86f !important;
   font-size: 11px !important;
-  font-weight: 900 !important;
+  font-weight: 600 !important;
   letter-spacing: 1.4px !important;
   text-decoration: none !important;
 

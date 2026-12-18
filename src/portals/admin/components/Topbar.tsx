@@ -28,7 +28,7 @@ export default function Topbar() {
 
         {/* BRAND NAME */}
         <div>
-          <h1 className="text-sm font-extrabold uppercase tracking-[2px] text-white md:text-base">
+          <h1 className="font-header text-sm font-semibold tracking-tight text-white md:text-base">
             Salem <span className="text-[#E6B325]">Bouncers</span>
           </h1>
 

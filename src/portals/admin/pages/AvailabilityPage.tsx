@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { DM_Sans, Space_Grotesk } from "next/font/google";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity, CalendarDays, CalendarCheck, CalendarClock, CheckCircle2,
@@ -11,20 +10,6 @@ import {
   ShieldCheck, Sparkles, UserCheck, Users, X, XCircle,
   BriefcaseBusiness, Coffee, AlertCircle, Phone, Mail, ArrowRight,
 } from "lucide-react";
-
-const headingFont = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-space-grotesk",
-  display: "swap",
-});
-
-const bodyFont = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-dm-sans",
-  display: "swap",
-});
 
 type Staff = {
   id: string | number;
@@ -911,7 +896,7 @@ export default function AvailabilityPage() {
 
   return (
     <main
-      className={`sb-availability-page ${bodyFont.className} ${bodyFont.variable} ${headingFont.variable} min-h-screen bg-[#f1f1ed] px-4 py-5 text-[#292a25] sm:px-6 lg:px-8`}
+      className="sb-availability-page min-h-screen bg-[#f1f1ed] px-4 py-5 text-[#292a25] sm:px-6 lg:px-8"
     >
       <style jsx global>{`
         .sb-availability-page,
@@ -919,10 +904,10 @@ export default function AvailabilityPage() {
         .sb-availability-page input,
         .sb-availability-page select,
         .sb-availability-page textarea {
-          font-family: var(--font-dm-sans), sans-serif;
+          font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         .sb-availability-page :is(h1,h2,h3,h4,.availability-display) {
-          font-family: var(--font-space-grotesk), sans-serif;
+          font-family: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         @keyframes floatSoft {
           0%, 100% { transform: translateY(0); }
@@ -943,9 +928,9 @@ export default function AvailabilityPage() {
           border-radius: 20px;
         }
         .availability-display {
-          font-family: var(--font-space-grotesk), sans-serif;
-          font-weight: 700;
-          letter-spacing: -0.045em;
+          font-family: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          font-weight: 600;
+          letter-spacing: -0.02em;
           line-height: 1.3;
         }
         .sb-availability-page {

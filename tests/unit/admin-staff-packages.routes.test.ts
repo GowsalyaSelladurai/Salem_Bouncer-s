@@ -111,6 +111,7 @@ describe("Stage 2 schemas & photo validation", () => {
       priceInr: 15000,
       includedStaffCount: 4,
       durationLabel: "6 hours",
+      isActive: false,
       serviceIds: [SVC_ID],
       staffIds: [SAMPLE_ID],
     });

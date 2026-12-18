@@ -109,6 +109,16 @@ model Enquiry {
   notificationLastError         String?            @db.VarChar(500)
   notificationProviderMessageId String?            @db.VarChar(200)
 
+  // Customer enquiry acknowledgement email (independent durable outbox state)
+  customerAckStatus            NotificationStatus @default(PENDING)
+  customerAckAttempts          Int                @default(0)
+  customerAckLastAttemptAt     DateTime?          @db.Timestamptz(3)
+  customerAckNextAttemptAt     DateTime?          @default(now()) @db.Timestamptz(3)
+  customerAckLockedUntil       DateTime?          @db.Timestamptz(3)
+  customerAckSentAt            DateTime?          @db.Timestamptz(3)
+  customerAckLastError         String?            @db.VarChar(500)
+  customerAckProviderMessageId String?            @db.VarChar(200)
+
   // Abuse / duplicate protection (no raw IP address is stored)
   idempotencyKey     String  @unique @db.VarChar(64)
   requestFingerprint String  @db.Char(64)
@@ -124,6 +134,7 @@ model Enquiry {
   @@index([normalizedPhone, submittedAt(sort: Desc)])
   @@index([email])
   @@index([notificationStatus, notificationNextAttemptAt])
+  @@index([customerAckStatus, customerAckNextAttemptAt])
 }
 
 /// Fixed-window rate limit counters, shared by every server instance.
@@ -175,18 +186,21 @@ model Service {
 
 model StaffProfile {
   id                        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId             String?  @unique @map("application_id") @db.Uuid
   code                      String   @unique @db.VarChar(64)
   displayName               String   @db.VarChar(100)
   photoUrl                  String?  @db.VarChar(500)
   serviceCategory           String   @db.VarChar(100)
   gender                    String   @db.VarChar(20)
   heightCm                  Int
-  weightKg                  Int
+  weightKg                  Int?
   experienceYears           Int
-  specialization            String   @db.VarChar(150)
-  languages                 String   @db.VarChar(200)
-  location                  String   @db.VarChar(120)
+  specialization            String?  @db.VarChar(150)
+  languages                 String?  @db.VarChar(200)
+  location                  String?  @db.VarChar(120)
   description               String?  @db.VarChar(1000)
+  mobileNumber              String?  @unique @map("mobile_number") @db.VarChar(20)
+  email                     String?  @unique @db.VarChar(254)
   consultancyPriceInr       Int?
   isAvailableForConsultancy Boolean  @default(true)
   isActive                  Boolean  @default(true)
@@ -196,6 +210,7 @@ model StaffProfile {
   createdAt                 DateTime @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime @updatedAt @db.Timestamptz(3)
 
+  application        Application?             @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   services           StaffService[]
   photos             StaffPhoto[]
   packageLinks       PackageIncludedStaff[]
@@ -636,9 +651,10 @@ model Application {
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reviewedBy User?              @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  photos     ApplicationPhoto[]
-  staff      Staff?
+  reviewedBy   User?              @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  photos       ApplicationPhoto[]
+  staff        Staff?
+  staffProfile StaffProfile?
 
   @@index([status, createdAt(sort: Desc)])
   @@index([mobileNumber])

@@ -184,7 +184,7 @@ export default function TeamTestimonials() {
                       </span>
                     </div>
 
-                    <div className="mt-10 font-serif text-6xl leading-none text-[#E6B325]/60">
+                    <div className="mt-10 font-highlight text-6xl leading-none text-[#E6B325]/60">
                       “
                     </div>
 
@@ -227,7 +227,7 @@ export default function TeamTestimonials() {
                       </span>
                     </div>
 
-                    <div className="mt-10 font-serif text-6xl leading-none text-[#E6B325]/60">
+                    <div className="mt-10 font-highlight text-6xl leading-none text-[#E6B325]/60">
                       “
                     </div>
 

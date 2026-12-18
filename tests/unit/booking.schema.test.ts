@@ -108,6 +108,27 @@ describe("parseBookingInput", () => {
         }),
       ).selectedPackages,
     ).toBeDefined();
+
+    expect(
+      fieldErrorsOf(() => {
+        const { selectedStaffIds: _omitted, ...withoutStaff } = baseConsultancy;
+        return parseBookingInput({
+          ...withoutStaff,
+          bookingModel: "PACKAGE",
+        });
+      }).selectedPackages,
+    ).toBeDefined();
+
+    expect(
+      fieldErrorsOf(() =>
+        parseBookingInput({
+          ...baseConsultancy,
+          bookingModel: "PACKAGE",
+          selectedStaffIds: [uuid1],
+          selectedPackages: [{ packageId: uuid1, quantity: 1 }],
+        }),
+      ).selectedStaffIds,
+    ).toBeDefined();
   });
 });
 

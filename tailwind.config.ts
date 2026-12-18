@@ -37,6 +37,10 @@ const config: Config = {
                                                     deep: "#17181c", }, 
                                                 }, 
                                                 fontFamily: { 
-                                                    display: ["Impact", "Arial Narrow", "sans-serif"], }, }, }, 
+                                                    sans: ["var(--font-inter)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+                                                    header: ["var(--font-space-grotesk)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+                                                    heading: ["var(--font-manrope)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+                                                    display: ["var(--font-manrope)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+                                                    highlight: ["var(--font-dm-sans)", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"], }, }, },
                                                     plugins: [], }; 
                                                     export default config;

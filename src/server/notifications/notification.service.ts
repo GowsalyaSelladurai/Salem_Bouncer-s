@@ -2,7 +2,11 @@ import { getEnv } from "@/server/config/env";
 import { logger, serializeError, type Logger } from "@/server/lib/logger";
 import { deleteExpiredBuckets } from "@/server/rate-limit/rate-limiter";
 import { getEmailProvider } from "./email/provider-factory";
-import { buildEnquiryEmail } from "./email/templates/enquiry-notification";
+import {
+  buildEnquiryCustomerAcknowledgementEmail,
+  buildEnquiryEmail,
+} from "./email/templates/enquiry-notification";
+import { BUSINESS_PHONE_DISPLAY } from "@/config/site";
 import type { EmailProvider } from "./email/email.types";
 import { notificationRepository, type ClaimedNotification } from "./notification.repository";
 import { computeRetryDelaySeconds, sanitizeErrorForStorage } from "./retry-policy";
@@ -17,6 +21,13 @@ export interface DispatchSummary {
   abandoned: number;
   parkedExhausted: number;
   expiredRateLimitBucketsRemoved: number;
+  customerAck?: {
+    processed: number;
+    sent: number;
+    failed: number;
+    abandoned: number;
+    parkedExhausted: number;
+  };
 }
 
 async function recordFailureSafely(
@@ -128,9 +139,112 @@ async function processClaim(
   }
 }
 
+async function recordCustomerAckFailureSafely(
+  claim: ClaimedNotification,
+  referenceNumber: string | undefined,
+  providerName: string,
+  error: unknown,
+  log: Logger,
+): Promise<NotificationOutcome> {
+  const env = getEnv();
+  const detail = sanitizeErrorForStorage(error instanceof Error ? error.message : "Unknown email error");
+
+  let status: "FAILED" | "ABANDONED" | "STALE";
+  try {
+    status = await notificationRepository.markCustomerAckFailed({
+      id: claim.id,
+      attempt: claim.attempt,
+      maxAttempts: env.EMAIL_MAX_ATTEMPTS,
+      retryDelaySeconds: computeRetryDelaySeconds(
+        claim.attempt,
+        env.EMAIL_RETRY_BASE_SECONDS,
+        env.EMAIL_RETRY_MAX_SECONDS,
+      ),
+      error: detail,
+    });
+  } catch (dbError) {
+    log.error("failed to record customer enquiry ack failure", {
+      enquiryId: claim.id,
+      referenceNumber,
+      provider: providerName,
+      attempt: claim.attempt,
+      cause: serializeError(dbError),
+    });
+    return "failed";
+  }
+
+  if (status === "STALE") {
+    return "stale";
+  }
+
+  log.warn("customer enquiry ack attempt failed", {
+    enquiryId: claim.id,
+    referenceNumber,
+    provider: providerName,
+    attempt: claim.attempt,
+    resultingStatus: status,
+    cause: serializeError(error),
+  });
+  return status === "ABANDONED" ? "abandoned" : "failed";
+}
+
+async function processCustomerAckClaim(
+  claim: ClaimedNotification,
+  provider: EmailProvider,
+  log: Logger,
+): Promise<NotificationOutcome> {
+  const env = getEnv();
+
+  let data;
+  try {
+    data = await notificationRepository.loadEmailData(claim.id);
+  } catch (error) {
+    return recordCustomerAckFailureSafely(claim, undefined, provider.name, error, log);
+  }
+
+  if (!data || !data.email) {
+    return "missing";
+  }
+
+  try {
+    const email = buildEnquiryCustomerAcknowledgementEmail(
+      data,
+      env.BUSINESS_NAME,
+      BUSINESS_PHONE_DISPLAY,
+    );
+    const result = await provider.send({
+      to: [data.email],
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
+      idempotencyKey: `enquiry-customer-ack-${claim.id}`,
+    });
+
+    const updated = await notificationRepository.markCustomerAckSent(
+      claim.id,
+      claim.attempt,
+      result.providerMessageId,
+    );
+    if (!updated) {
+      return "stale";
+    }
+
+    log.info("customer enquiry ack sent", {
+      enquiryId: claim.id,
+      referenceNumber: data.referenceNumber,
+      provider: provider.name,
+      attempt: claim.attempt,
+    });
+    return "sent";
+  } catch (error) {
+    return recordCustomerAckFailureSafely(claim, data.referenceNumber, provider.name, error, log);
+  }
+}
+
 /**
- * Try to deliver the notification for ONE just-created enquiry. Never throws: the enquiry is
- * already saved, and a failure here only means the retry job will pick it up later.
+ * Try to deliver the business notification and optional customer acknowledgement for ONE
+ * just-created enquiry. Never throws: the enquiry is already saved, and either failure only
+ * means the retry job will pick that channel up independently later.
  */
 export async function dispatchEnquiryNotification(
   enquiryId: string,
@@ -149,9 +263,20 @@ export async function dispatchEnquiryNotification(
       maxAttempts: env.EMAIL_MAX_ATTEMPTS,
       lockSeconds: env.EMAIL_LOCK_SECONDS,
     });
-    if (!claim) return "not_due";
+    const businessOutcome: NotificationOutcome | "not_due" = claim
+      ? await processClaim(claim, provider, log)
+      : "not_due";
 
-    return await processClaim(claim, provider, log);
+    const ackClaim = await notificationRepository.claimNextCustomerAck({
+      enquiryId,
+      maxAttempts: env.EMAIL_MAX_ATTEMPTS,
+      lockSeconds: env.EMAIL_LOCK_SECONDS,
+    });
+    if (ackClaim) {
+      await processCustomerAckClaim(ackClaim, provider, log);
+    }
+
+    return businessOutcome;
   } catch (error) {
     log.error("notification dispatch crashed", { enquiryId, cause: serializeError(error) });
     return "failed";
@@ -204,6 +329,15 @@ export async function dispatchDueNotifications(
   summary.parkedExhausted = await notificationRepository.abandonExhausted(env.EMAIL_MAX_ATTEMPTS);
   summary.expiredRateLimitBucketsRemoved = await deleteExpiredBuckets();
 
+  const customerAckSummary = {
+    processed: 0,
+    sent: 0,
+    failed: 0,
+    abandoned: 0,
+    parkedExhausted: await notificationRepository.abandonExhaustedCustomerAck(env.EMAIL_MAX_ATTEMPTS),
+  };
+  summary.customerAck = customerAckSummary;
+
   const provider = getEmailProvider();
   summary.providerConfigured = provider !== null;
   if (!provider) {
@@ -234,6 +368,34 @@ export async function dispatchDueNotifications(
     if (outcome === "sent") summary.sent += 1;
     else if (outcome === "failed") summary.failed += 1;
     else if (outcome === "abandoned") summary.abandoned += 1;
+  }
+
+  while (
+    customerAckSummary.processed < env.EMAIL_DISPATCH_BATCH_SIZE &&
+    Date.now() - startedAt < timeBudgetMs
+  ) {
+    const ackClaim = await notificationRepository.claimNextCustomerAck({
+      maxAttempts: env.EMAIL_MAX_ATTEMPTS,
+      lockSeconds: env.EMAIL_LOCK_SECONDS,
+    });
+    if (!ackClaim) break;
+
+    let outcome: NotificationOutcome;
+    try {
+      outcome = await processCustomerAckClaim(ackClaim, provider, log);
+    } catch (error) {
+      log.error("customer enquiry ack processing crashed", {
+        enquiryId: ackClaim.id,
+        attempt: ackClaim.attempt,
+        cause: serializeError(error),
+      });
+      outcome = "failed";
+    }
+
+    customerAckSummary.processed += 1;
+    if (outcome === "sent") customerAckSummary.sent += 1;
+    else if (outcome === "failed") customerAckSummary.failed += 1;
+    else if (outcome === "abandoned") customerAckSummary.abandoned += 1;
   }
 
   log.info("retry job finished", { ...summary, durationMs: Date.now() - startedAt });

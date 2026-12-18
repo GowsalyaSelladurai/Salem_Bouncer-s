@@ -3,15 +3,15 @@ export interface Service{slug:string;icon:string;name:string;text:string}
 export interface Staff {
   id: number|string;
   name: string;
-  image: string;
+  image: string | null;
   service: string;
   gender: string;
   height: number;
-  weight: number;
+  weight: number | null;
   exp: number;
-  spec: string;
-  lang: string;
-  loc: string;
+  spec: string | null;
+  lang: string | null;
+  loc: string | null;
   price: number;
   model: string;
   hired?: boolean;

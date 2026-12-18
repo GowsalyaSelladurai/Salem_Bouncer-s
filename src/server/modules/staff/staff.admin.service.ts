@@ -1,4 +1,5 @@
 import type { AdminIdentity } from "@/server/auth/admin-guard";
+import { referenceNo } from "@/lib/api/types";
 import { notFound } from "@/server/lib/errors";
 import type { Logger } from "@/server/lib/logger";
 import type { AdminStaffItem, AdminStaffListData } from "@/types/booking-api";
@@ -10,6 +11,8 @@ type RepoStaffRow = Awaited<ReturnType<typeof staffRepository.listForAdmin>>["it
 function toAdminStaffItem(row: RepoStaffRow): AdminStaffItem {
   return {
     id: row.id,
+    applicationId: row.applicationId,
+    applicationRef: row.application ? referenceNo(row.application.applicationNo) : null,
     code: row.code,
     displayName: row.displayName,
     photoUrl: row.photoUrl,

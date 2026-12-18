@@ -12,6 +12,10 @@ import { useBookingDraft } from "@/context/BookingDraftContext";
 import { DEFAULT_COUNTRY_ISO, HONEYPOT_FIELD } from "@/lib/enquiry-constants";
 import { generateIdempotencyKey } from "@/lib/api/enquiry-client";
 import {
+  filterEligibleConsultancyStaff,
+  filterEligiblePackages,
+} from "@/lib/booking-catalog-filter";
+import {
   BookingApiError,
   fetchBookingCatalog,
   submitBooking,
@@ -178,30 +182,16 @@ export default function BookingPage() {
   ]);
 
   const eligibleStaffIds = useMemo(() => {
-    if (!catalog || draft.selectedServices.length === 0) return new Set<string>();
-    const selectedSlugs = new Set(draft.selectedServices);
-    const selectedNames = new Set(
-      catalog.services.filter((s) => selectedSlugs.has(s.slug)).map((s) => s.name),
-    );
+    if (!catalog) return new Set<string>();
     return new Set(
-      catalog.staff
-        .filter((st) => {
-          const staffServices = st.services ?? [];
-          return staffServices.length > 0
-            ? staffServices.some((svc) => selectedSlugs.has(svc.slug))
-            : selectedNames.has(st.serviceCategory);
-        })
-        .map((st) => st.id),
+      filterEligibleConsultancyStaff(catalog.staff, draft.selectedServices).map((st) => st.id),
     );
   }, [catalog, draft.selectedServices]);
 
-  const eligiblePackages = useMemo(() => {
-    if (!catalog || draft.selectedServices.length === 0) return [];
-    const selectedSlugs = new Set(draft.selectedServices);
-    return catalog.packages.filter((pkg) =>
-      pkg.includedServices.some((svc) => selectedSlugs.has(svc.slug)),
-    );
-  }, [catalog, draft.selectedServices]);
+  const eligiblePackages = useMemo(
+    () => (catalog ? filterEligiblePackages(catalog.packages, draft.selectedServices) : []),
+    [catalog, draft.selectedServices],
+  );
 
   // Revalidate selected staff and packages when services or requested staff count change.
   useEffect(() => {
@@ -299,6 +289,14 @@ export default function BookingPage() {
       packageId: pkg.id,
       quantity: pkg.quantity,
     }));
+
+    if (draft.bookingModel === "PACKAGE" && selectedPackages.length === 0) {
+      setFieldErrors({
+        selectedPackages: "Select at least one package for a Package booking.",
+      });
+      setSubmitError("Please select at least one package, or switch to Consultancy.");
+      return;
+    }
 
     const payload: BookingRequestBody = {
       fullName: draft.fullName.trim(),
@@ -808,7 +806,7 @@ export default function BookingPage() {
                         </p>
                       </div>
                       <Link
-                        href="/customer/team"
+                        href="/customer/booking/select"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-[#FFD45C] transition hover:bg-neutral-800"
                       >
                         Select Bouncer
@@ -867,12 +865,12 @@ export default function BookingPage() {
                 {draft.bookingModel === "PACKAGE" && (
                   <div className="mt-4 rounded-xl border border-[#E5DEC9] bg-white/85 p-3.5">
                     <h4 className="text-xs font-bold uppercase text-[#171717]">
-                      Select packages <span className="text-xs font-normal text-stone-500">(Optional)</span>
+                      Select packages <span className="text-[#B8860B]">*</span>
                     </h4>
                     <div className="mt-2 grid grid-cols-1 gap-2">
                       {eligiblePackages.length === 0 ? (
                         <p className="py-2 text-xs text-stone-500">
-                          No active packages match your selected service(s). You can still submit your booking without a package, or choose Consultancy.
+                          No active packages match your selected service(s). Please switch to Consultancy or select another service.
                         </p>
                       ) : (
                         eligiblePackages.map((pkg) => {

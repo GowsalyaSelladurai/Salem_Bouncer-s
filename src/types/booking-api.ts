@@ -16,11 +16,11 @@ export interface PublicStaffItem {
   serviceCategory: string;
   gender: string;
   heightCm: number;
-  weightKg: number;
+  weightKg: number | null;
   experienceYears: number;
-  specialization: string;
-  languages: string;
-  location: string;
+  specialization: string | null;
+  languages: string | null;
+  location: string | null;
   description?: string | null;
   consultancyPriceInr: number | null;
   services?: { slug: string; name: string }[];
@@ -194,17 +194,19 @@ export interface AdminBookingListData {
 
 export interface AdminStaffItem {
   id: string;
+  applicationId: string | null;
+  applicationRef: string | null;
   code: string;
   displayName: string;
   photoUrl: string | null;
   serviceCategory: string;
   gender: string;
   heightCm: number;
-  weightKg: number;
+  weightKg: number | null;
   experienceYears: number;
-  specialization: string;
-  languages: string;
-  location: string;
+  specialization: string | null;
+  languages: string | null;
+  location: string | null;
   description: string | null;
   consultancyPriceInr: number | null;
   isAvailableForConsultancy: boolean;
@@ -289,7 +291,7 @@ export interface AdminBookingStaffAvailabilityItem {
   displayName: string;
   photoUrl: string | null;
   serviceCategory: string;
-  specialization: string;
+  specialization: string | null;
   isActive: boolean;
   services: { id: string; slug: string; name: string }[];
   isRequestedByCustomer: boolean;
@@ -323,7 +325,7 @@ export interface AdminBookingAssignmentItem {
   staffName: string;
   staffCode: string;
   staffPhotoUrl: string | null;
-  staffSpecialization: string;
+  staffSpecialization: string | null;
   status: "ACTIVE" | "REPLACED" | "CANCELLED";
   eventStartAt: string | null;
   eventEndAt: string | null;
@@ -467,4 +469,28 @@ export interface AdminCustomerDetail {
     statusUpdatedAt: string;
   }[];
   assignmentsByBookingId: Record<string, AdminBookingAssignmentItem[]>;
+}
+
+export interface AdminServiceItem {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string;
+  description: string;
+  isActive: boolean;
+  sortOrder: number;
+  staffCount: number;
+  packageCount: number;
+  bookingCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminServiceListData {
+  items: AdminServiceItem[];
+  counts: {
+    total: number;
+    active: number;
+    inactive: number;
+  };
 }

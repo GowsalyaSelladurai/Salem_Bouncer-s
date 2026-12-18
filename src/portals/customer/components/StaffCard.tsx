@@ -109,7 +109,7 @@ export default function StaffCard({
                 sizes="(max-width: 480px) 100vw, (max-width: 1024px) 50vw, 25vw"
                 className="staff-photo"
                 onError={() => setImageError(true)}
-                priority={s.id <= 4}
+                priority={typeof s.id === "number" && s.id <= 4}
               />
             ) : (
               <span className="portrait-initials">{initials}</span>

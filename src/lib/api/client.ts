@@ -31,12 +31,12 @@ date:formatDate(a.createdAt),createdAt:a.createdAt,status:STATUS[a.status],photo
 
 /** API staff → existing UI `Staff` row (tagged as a new hire, like before). */
 export const toUiStaff=(s:ApiStaff):Staff=>({
-id:s.id,name:s.fullName,service:s.category,gender:s.gender,height:s.heightCm,weight:s.weightKg??0,exp:s.experienceYears,spec:"New hire",
+id:s.id,name:s.fullName,image:s.photos[0]?.url??null,service:s.category,gender:s.gender,height:s.heightCm,weight:s.weightKg??0,exp:s.experienceYears,spec:"New hire",
 lang:"—",loc:s.address,price:s.dailyRate??0,model:"Not set",hired:true,mobile:s.mobileNumber,email:s.email,
 active:s.status==="ACTIVE",applicationRef:s.referenceNo,photos:photoMap(s.photos)});
 
 /** Existing StaffProfile (`AdminStaffItem` from `/api/admin/staff`) → UI `Staff` row. */
 export const adminStaffToUiStaff=(s:AdminStaffItem):Staff=>({
-id:s.id,name:s.displayName,service:s.serviceCategory,gender:s.gender==="Female"?"Female":"Male",height:s.heightCm,weight:s.weightKg,exp:s.experienceYears,spec:s.specialization,
+id:s.id,name:s.displayName,image:s.photoUrl,service:s.serviceCategory,gender:s.gender==="Female"?"Female":"Male",height:s.heightCm,weight:s.weightKg,exp:s.experienceYears,spec:s.specialization,
 lang:s.languages,loc:s.location,price:s.consultancyPriceInr??0,model:s.isAvailableForConsultancy?"Consultancy":"Package only",
 active:s.isActive});

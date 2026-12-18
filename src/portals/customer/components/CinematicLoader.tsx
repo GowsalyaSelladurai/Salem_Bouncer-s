@@ -123,7 +123,7 @@ export default function CinematicLoader({
           <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-[#E6B325]/50 shadow-[0_0_45px_rgba(230,179,37,0.16)]">
             <div className="absolute inset-2 rounded-full border border-[#E6B325]/30 animate-[spin_12s_linear_infinite]" />
 
-            <span className="font-serif text-5xl font-bold tracking-widest text-[#E6B325]">
+            <span className="font-heading text-5xl font-semibold tracking-widest text-[#E6B325]">
               SB
             </span>
           </div>

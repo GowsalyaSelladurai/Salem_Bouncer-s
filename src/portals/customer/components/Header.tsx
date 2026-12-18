@@ -32,7 +32,7 @@ export default function Header() {
   const [o, setO] = useState(false);
  
   return (
-    <header className="sticky top-0 z-30 bg-ink-soft text-white shadow-lg">
+    <header className="sticky top-0 z-30 bg-ink-soft font-header text-white shadow-lg">
       <div className="mx-auto flex h-24 max-w-7xl items-center justify-between px-4">
  
         {/* Salem Bouncers Logo */}
@@ -53,7 +53,7 @@ export default function Header() {
             />
           </div>
  
-          <span className="font-display text-lg font-bold uppercase tracking-wider sm:text-xl">
+          <span className="font-header text-lg font-semibold tracking-tight sm:text-xl">
             Salem <span className="text-brand">Bouncers</span>
           </span>
         </Link>
@@ -61,7 +61,7 @@ export default function Header() {
         {/* Mobile Menu */}
         <button
           type="button"
-          className="rounded border border-stone-500 px-3 py-2 text-xl transition hover:border-amber-400 lg:hidden"
+          className="rounded border border-stone-500 px-3 py-2 font-header text-xl font-medium transition hover:border-amber-400 lg:hidden"
           onClick={() => setO(!o)}
           aria-label="Toggle navigation menu"
           aria-expanded={o}
@@ -80,7 +80,7 @@ export default function Header() {
               key={h}
               href={h}
               onClick={() => setO(false)}
-               className={`whitespace-nowrap rounded px-2.5 py-2 text-sm transition-colors hover:text-brand ${
+               className={`whitespace-nowrap rounded px-2.5 py-2 font-header text-sm font-medium transition-colors hover:text-brand ${
                 p === h ? "text-brand" : "text-stone-300"
               }`}
             >
@@ -143,7 +143,7 @@ export default function Header() {
           <Link
             href="/customer/booking"
             onClick={() => setO(false)}
-            className="btn btn-sm mt-2 lg:ml-2 lg:mt-0"
+            className="btn btn-sm mt-2 font-header font-medium lg:ml-2 lg:mt-0"
           >
             Book Now
           </Link>

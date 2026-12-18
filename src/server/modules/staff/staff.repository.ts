@@ -5,6 +5,8 @@ import type { AdminStaffCreateInput } from "./staff.admin.schema";
 
 const ADMIN_STAFF_SELECT = {
   id: true,
+  applicationId: true,
+  application: { select: { applicationNo: true } },
   code: true,
   displayName: true,
   photoUrl: true,
@@ -39,7 +41,7 @@ const ADMIN_STAFF_SELECT = {
   _count: { select: { bookingSelections: true } },
 } as const;
 
-function generateStaffCode(displayName: string): string {
+export function generateStaffCode(displayName: string): string {
   const slug = displayName
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "-")
@@ -185,8 +187,29 @@ export const staffRepository = {
   },
 
   async setActiveForAdmin(id: string, isActive: boolean) {
-    const existing = await prisma.staffProfile.findUnique({ where: { id }, select: { id: true } });
+    const existing = await prisma.staffProfile.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        weightKg: true,
+        specialization: true,
+        languages: true,
+        location: true,
+      },
+    });
     if (!existing) return null;
+
+    if (
+      isActive &&
+      (existing.weightKg === null ||
+        !existing.specialization?.trim() ||
+        !existing.languages?.trim() ||
+        !existing.location?.trim())
+    ) {
+      throw validationError({
+        isActive: "Complete weight, specialization, languages, and location before activating this staff profile.",
+      });
+    }
 
     return prisma.staffProfile.update({
       where: { id },
