@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth/admin-guard";
 import { prisma } from "@/server/db/prisma";
-import { withApiHandler } from "@/server/lib/http";
+import { readJsonBody, withApiHandler } from "@/server/lib/http";
 import { assertAllowedOrigin } from "@/server/lib/request-guards";
 
 export const runtime = "nodejs";
@@ -274,7 +274,8 @@ export async function POST(request: NextRequest) {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
-      const body = await req.json();
+      const rawBody = await readJsonBody(req, 16_384);
+      const body = (rawBody && typeof rawBody === "object" && !Array.isArray(rawBody) ? rawBody : {}) as Record<string, unknown>;
 
       const staffId = String(body.staffId ?? "").trim();
       const startAt = getDate(body.startAt);
@@ -449,7 +450,8 @@ export async function DELETE(request: NextRequest) {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
-      const body = await req.json();
+      const rawBody = await readJsonBody(req, 16_384);
+      const body = (rawBody && typeof rawBody === "object" && !Array.isArray(rawBody) ? rawBody : {}) as Record<string, unknown>;
 
       const id = String(body.id ?? "").trim();
 

@@ -2,9 +2,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { SERVICES, PACKAGES } from "@/data/mock";
+import { useCallback, useEffect, useState } from "react";
 import Tabs from "@/components/shared/Tabs";
+import { fetchBookingCatalog, peekBookingCatalogCache } from "@/lib/api/booking-client";
+import type { PublicPackageItem, PublicServiceItem } from "@/types/booking-api";
+import { inr } from "@/utils/format";
 
 const cardImages = [
   "/images/vip-security.jpg",
@@ -511,7 +513,53 @@ const cardStyle = `
 
 export default function Services() {
   const [i, setI] = useState(0);
-  const s = SERVICES[i] ?? SERVICES[0];
+  const [services, setServices] = useState<PublicServiceItem[]>([]);
+  const [packages, setPackages] = useState<PublicPackageItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadServices = useCallback(async (signal?: AbortSignal) => {
+    const cached = peekBookingCatalogCache();
+    if (cached) {
+      setServices(cached.data.services);
+      setPackages(cached.data.packages);
+      setError(null);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
+    try {
+      const catalog = await fetchBookingCatalog(signal, undefined, {
+        forceRefresh: Boolean(cached?.isStale),
+      });
+      if (signal?.aborted) return;
+      setServices(catalog.services);
+      setPackages(catalog.packages);
+      setError(null);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (!cached) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load services. Please try again.",
+        );
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadServices(controller.signal);
+    return () => controller.abort();
+  }, [loadServices]);
+
+  const s = services[i] ?? services[0];
 
   useEffect(() => {
     const page = document.querySelector<HTMLElement>(".sbx-services-page");
@@ -568,9 +616,45 @@ export default function Services() {
       window.removeEventListener("scroll", updateProgress);
       window.removeEventListener("resize", updateProgress);
     };
-  }, []);
+  }, [loading, services.length]);
 
-  if (!s) return null;
+  if (loading) {
+    return (
+      <main className="sbx-services-page sbx-premium-page flex min-h-[60vh] items-center justify-center px-4 py-20 text-center">
+        <style>{cardStyle}</style>
+        <p className="text-sm font-semibold text-[#292929]">Loading services…</p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="sbx-services-page sbx-premium-page flex min-h-[60vh] flex-col items-center justify-center px-4 py-20 text-center">
+        <style>{cardStyle}</style>
+        <h2 className="text-xl font-bold text-[#111111]">Unable to Load Services</h2>
+        <p className="mt-2 text-sm text-[#292929]/75">{error}</p>
+        <button
+          type="button"
+          onClick={() => void loadServices()}
+          className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111] transition hover:bg-[#B8860B]"
+        >
+          Retry
+        </button>
+      </main>
+    );
+  }
+
+  if (!s) {
+    return (
+      <main className="sbx-services-page sbx-premium-page flex min-h-[60vh] flex-col items-center justify-center px-4 py-20 text-center">
+        <style>{cardStyle}</style>
+        <h2 className="text-xl font-bold text-[#111111]">No Active Services Available</h2>
+        <p className="mt-2 text-sm text-[#292929]/75">
+          Please check back soon or contact us for custom security arrangements.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="sbx-services-page sbx-premium-page">
@@ -634,8 +718,8 @@ export default function Services() {
               value={i}
               onChange={(event) => setI(Number(event.target.value))}
             >
-              {SERVICES.map((service, index) => (
-                <option key={service.name} value={index}>
+              {services.map((service, index) => (
+                <option key={service.id} value={index}>
                   {service.name}
                 </option>
               ))}
@@ -649,10 +733,13 @@ export default function Services() {
 
             <h2 className="sbx-showcase-service-name">{s.name}</h2>
 
-            <p className="sbx-showcase-description">{s.text}</p>
+            <p className="sbx-showcase-description">{s.description}</p>
           </div>
 
-          <Link href="/customer/booking" className="sbx-gold-button">
+          <Link
+            href={`/customer/booking?service=${encodeURIComponent(s.slug)}`}
+            className="sbx-gold-button"
+          >
             BOOK OUR SERVICES <span>→</span>
           </Link>
         </div>
@@ -691,11 +778,11 @@ export default function Services() {
         </p>
       </section>
 
-      {/* SIX SERVICE CARDS */}
+      {/* SERVICE CARDS */}
       <section className="sbx-services-grid sbx-premium-grid sbx-luxe-grid">
-        {SERVICES.map((service, index) => (
+        {services.map((service, index) => (
           <article
-            key={service.name}
+            key={service.id}
             className={`sbx-luxe-card sbx-reveal ${
               i === index ? "sbx-service-active" : ""
             }`}
@@ -752,7 +839,7 @@ export default function Services() {
                 <span className="sbx-luxe-title">{service.name}</span>
               </span>
 
-              <span className="sbx-luxe-description">{service.text}</span>
+              <span className="sbx-luxe-description">{service.description}</span>
             </button>
 
             <Link
@@ -771,12 +858,12 @@ export default function Services() {
           <span className="sbx-section-label">SERVICE DETAILS</span>
 
           <h2>{s.name}</h2>
-          <p>{s.text}</p>
+          <p>{s.description}</p>
         </div>
 
         <div className="sbx-service-tabs">
           <Tabs
-            tabs={SERVICES.map((x) => `${x.icon} ${x.name}`)}
+            tabs={services.map((x) => `${x.icon} ${x.name}`)}
             active={i}
             onChange={setI}
           />
@@ -803,7 +890,10 @@ export default function Services() {
               <li>Final terms confirmed with client</li>
             </ul>
 
-            <Link href="/customer/booking" className="sbx-pricing-link">
+            <Link
+              href={`/customer/booking?service=${encodeURIComponent(s.slug)}`}
+              className="sbx-pricing-link"
+            >
               ENQUIRE NOW →
             </Link>
           </article>
@@ -820,16 +910,26 @@ export default function Services() {
             </p>
 
             <div className="sbx-package-list">
-              {PACKAGES.map((packageItem) => (
-                <div className="sbx-package-row" key={packageItem.name}>
-                  <div>
-                    <strong>{packageItem.name}</strong>
-                    <small>{packageItem.detail}</small>
-                  </div>
+              {packages.length > 0 ? (
+                packages.map((packageItem) => (
+                  <div className="sbx-package-row" key={packageItem.id}>
+                    <div>
+                      <strong>{packageItem.name}</strong>
+                      <small>
+                        {packageItem.includedStaffCount} bouncer
+                        {packageItem.includedStaffCount === 1 ? "" : "s"} ·{" "}
+                        {packageItem.durationLabel}
+                      </small>
+                    </div>
 
-                  <span>{packageItem.price}</span>
-                </div>
-              ))}
+                    <span>{inr(packageItem.priceInr)}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-stone-500">
+                  Custom packages available on booking.
+                </p>
+              )}
             </div>
 
             <Link href="/customer/booking" className="sbx-pricing-link">

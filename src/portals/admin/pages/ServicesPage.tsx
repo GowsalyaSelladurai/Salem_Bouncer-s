@@ -1,7 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "@/components/shared/Modal";
+import { clearBookingCatalogCache } from "@/lib/api/booking-client";
+import {
+  ADMIN_CACHE_KEYS,
+  fetchAdminCached,
+  invalidateAdminCache,
+  peekAdminCache,
+} from "@/lib/api/client";
 import type { AdminServiceItem, AdminServiceListData } from "@/types/booking-api";
 import type { ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
@@ -51,6 +58,8 @@ export default function ServicesAdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const hasDataRef = useRef(false);
+  hasDataRef.current = Boolean(data);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminServiceItem | null>(null);
@@ -60,19 +69,32 @@ export default function ServicesAdminPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const loadServices = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
+  const loadServices = useCallback(async (signal?: AbortSignal, forceRefresh = false) => {
+    const cached = forceRefresh
+      ? null
+      : peekAdminCache<AdminServiceListData>(ADMIN_CACHE_KEYS.SERVICES);
+    if (cached) {
+      setData(cached.data);
+      setError(null);
+      setLoading(false);
+    } else if (!hasDataRef.current) {
+      setLoading(true);
+      setError(null);
+    }
+
     try {
-      const res = await fetch("/api/admin/services", { cache: "no-store", signal });
-      const json = (await res.json()) as ApiResponse<AdminServiceListData>;
-      if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to load services.");
-      }
-      setData(json.data);
+      const fresh = await fetchAdminCached<AdminServiceListData>(ADMIN_CACHE_KEYS.SERVICES, {
+        signal,
+        forceRefresh: true,
+      });
+      if (signal?.aborted) return;
+      setData(fresh);
+      setError(null);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Failed to load services.");
+      if (!cached && !hasDataRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load services.");
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -116,7 +138,13 @@ export default function ServicesAdminPage() {
         throw new Error(!json.success ? json.error.message : "Failed to update service status.");
       }
       setFeedback(`${json.data.name} is now ${json.data.isActive ? "active" : "inactive"}.`);
-      void loadServices();
+      invalidateAdminCache(
+        ADMIN_CACHE_KEYS.SERVICES,
+        ADMIN_CACHE_KEYS.STAFF,
+        ADMIN_CACHE_KEYS.PACKAGES,
+      );
+      clearBookingCatalogCache();
+      void loadServices(undefined, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update service status.");
     } finally {
@@ -169,7 +197,13 @@ export default function ServicesAdminPage() {
 
       setModalOpen(false);
       setFeedback(editing ? `Service "${json.data.name}" updated.` : `Service "${json.data.name}" created.`);
-      void loadServices();
+      invalidateAdminCache(
+        ADMIN_CACHE_KEYS.SERVICES,
+        ADMIN_CACHE_KEYS.STAFF,
+        ADMIN_CACHE_KEYS.PACKAGES,
+      );
+      clearBookingCatalogCache();
+      void loadServices(undefined, true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to save service.");
     } finally {

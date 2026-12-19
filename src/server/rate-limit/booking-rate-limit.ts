@@ -38,8 +38,9 @@ export async function enforceBookingTrackRateLimit(
   referenceNumber: string,
 ): Promise<void> {
   const refHash = hashBookingIdentifier("track_ref", referenceNumber);
+  const resolvedIpHash = ipHash ?? hashBookingIdentifier("ip", "unknown");
   const rules = [
-    ...(ipHash ? [{ key: `rl:bkg:trk:ip:${ipHash}`, limit: 15, windowSeconds: 600 }] : []),
+    { key: `rl:bkg:trk:ip:${resolvedIpHash}`, limit: 15, windowSeconds: 600 },
     { key: `rl:bkg:trk:ref:${refHash}`, limit: 8, windowSeconds: 600 },
   ];
 

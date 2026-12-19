@@ -294,6 +294,12 @@ const envSchema = z
         "must be set explicitly in production to the number of your proxies in front of the app (1-5)",
       );
     }
+    if (isProduction && (!env.ALLOWED_ORIGINS || env.ALLOWED_ORIGINS.length === 0)) {
+      fail(
+        "ALLOWED_ORIGINS",
+        "must be set explicitly in production to a comma-separated list of allowed origins (e.g. https://example.com)",
+      );
+    }
 
     /* ---- Secrets must be independent ------------------------------- */
     if (env.CRON_SECRET && env.CRON_SECRET === env.RATE_LIMIT_HASH_SECRET) {

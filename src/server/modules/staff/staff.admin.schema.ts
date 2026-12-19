@@ -149,23 +149,34 @@ export function detectImageMimeFromBytes(bytes: Uint8Array): "image/jpeg" | "ima
   return null;
 }
 
-export async function validateUploadedStaffPhoto(file: File): Promise<{
+export function parsePhotoSlot(raw: unknown): 1 | 2 {
+  if (raw === null || raw === undefined || raw === "") return 1;
+  const val = typeof raw === "string" ? raw.trim() : raw;
+  if (val === "1" || val === 1) return 1;
+  if (val === "2" || val === 2) return 2;
+  throw validationError({ slot: "Photo slot must be 1 or 2." });
+}
+
+export async function validateUploadedStaffPhoto(
+  file: File,
+  field = "photo",
+): Promise<{
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   data: Buffer;
   sizeBytes: number;
 }> {
   if (!ALLOWED_STAFF_PHOTO_MIMES.has(file.type)) {
-    throw validationError({ photo: "Upload a JPEG, PNG, or WebP image." });
+    throw validationError({ [field]: "Upload a JPEG, PNG, or WebP image." });
   }
   if (file.size <= 0 || file.size > MAX_STAFF_PHOTO_BYTES) {
-    throw validationError({ photo: "Photo must be between 1 byte and 2 MB." });
+    throw validationError({ [field]: "Photo must be between 1 byte and 2 MB." });
   }
 
   const arrayBuffer = await file.arrayBuffer();
   const bytes = new Uint8Array(arrayBuffer);
   const detectedMime = detectImageMimeFromBytes(bytes);
   if (!detectedMime || detectedMime !== file.type) {
-    throw validationError({ photo: "File contents do not match a valid JPEG, PNG, or WebP image." });
+    throw validationError({ [field]: "File contents do not match a valid JPEG, PNG, or WebP image." });
   }
 
   return {

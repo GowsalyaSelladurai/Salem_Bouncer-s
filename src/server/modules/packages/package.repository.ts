@@ -57,11 +57,22 @@ export const packageRepository = {
           displayName: true,
           serviceCategory: true,
           isActive: true,
+          services: {
+            where: { service: { isActive: true } },
+            select: { serviceId: true },
+          },
         },
       }),
     ]);
 
     return { items, services, staffOptions };
+  },
+
+  async findByIdForAdmin(id: string) {
+    return prisma.servicePackage.findUnique({
+      where: { id },
+      select: ADMIN_PACKAGE_SELECT,
+    });
   },
 
   async createForAdmin(input: AdminPackageCreateInput) {

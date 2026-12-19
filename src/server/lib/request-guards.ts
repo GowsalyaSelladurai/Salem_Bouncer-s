@@ -37,11 +37,20 @@ function parseHttpOrigin(raw: string): string | null {
  * a CORS preflight, which this app never approves.)
  */
 export function assertAllowedOrigin(headers: Headers): void {
-  const allowed = getEnv().ALLOWED_ORIGINS;
-  if (!allowed || allowed.length === 0) return;
-
+  const env = getEnv();
+  const isProduction = env.NODE_ENV === "production";
+  const allowed = env.ALLOWED_ORIGINS;
   const origin = headers.get("origin");
-  if (origin === null) return;
+
+  if (origin === null) {
+    if (!isProduction) return;
+    throw forbidden();
+  }
+
+  if (!allowed || allowed.length === 0) {
+    if (isProduction) throw forbidden();
+    return;
+  }
 
   const normalized = parseHttpOrigin(origin);
   if (!normalized) throw forbidden();

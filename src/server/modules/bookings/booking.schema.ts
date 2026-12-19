@@ -136,7 +136,11 @@ const bookingInputSchema = z
       mobileNumber: mobileNumberSchema,
       email: requiredEmailSchema,
       bookingModel: z.enum(BOOKING_MODELS, { error: "Select Consultancy or Package booking model." }),
-      eventType: z.enum(BOOKING_EVENT_TYPES, { error: "Select a valid event type." }),
+      eventType: optionalText("Event type must be text.")
+        .nullish()
+        .transform((v) => normalizeSingleLine(v ?? ""))
+        .pipe(z.string().max(100, "Event type must be 100 characters or fewer."))
+        .transform((v) => (v === "" ? undefined : v)),
       eventDate: dateFieldSchema("Event date"),
       endDate: optionalEndDateSchema,
       startTime: requiredText("Start time is required.", "Start time must be text.")
@@ -269,7 +273,7 @@ const bookingInputSchema = z
       phone: phone.value,
       email: data.email,
       bookingModel: data.bookingModel,
-      eventType: data.eventType,
+      eventType: data.eventType ?? data.serviceSlugs.join(", ").slice(0, 100),
       eventDate: data.eventDate,
       endDate: data.endDate,
       startTime: data.startTime,
@@ -322,6 +326,12 @@ const catalogFilterSchema = z.object({
   maxWeight: z.coerce.number().int().min(30).max(250).optional(),
   gender: z.enum(["Male", "Female"]).optional(),
   service: z.string().trim().min(1).max(100).optional(),
+  mode: z.enum(BOOKING_MODELS).optional(),
+  serviceSlugs: z
+    .array(z.string().trim().min(1).max(64))
+    .max(20)
+    .optional(),
+  servicesOnly: z.literal(true).optional(),
   eventDate: z
     .string()
     .trim()
@@ -347,6 +357,14 @@ export function parseCatalogFilterQuery(searchParams: URLSearchParams): CatalogF
     const val = searchParams.get(key)?.trim();
     return val ? val : undefined;
   };
+  const rawSlugs = searchParams.get("serviceSlugs")?.trim();
+  const serviceSlugs = rawSlugs
+    ? [...new Set(rawSlugs.split(",").map((s) => s.trim()).filter(Boolean))]
+    : undefined;
+  const rawServicesOnly = searchParams.get("servicesOnly")?.trim();
+  const servicesOnly = rawServicesOnly === "1" || rawServicesOnly === "true" ? true : undefined;
+  const mode = clean("mode");
+
   const result = catalogFilterSchema.safeParse({
     minHeight: clean("minHeight"),
     maxHeight: clean("maxHeight"),
@@ -354,6 +372,9 @@ export function parseCatalogFilterQuery(searchParams: URLSearchParams): CatalogF
     maxWeight: clean("maxWeight"),
     gender: clean("gender"),
     service: clean("service"),
+    ...(mode ? { mode } : {}),
+    ...(serviceSlugs && serviceSlugs.length > 0 ? { serviceSlugs } : {}),
+    ...(servicesOnly ? { servicesOnly } : {}),
     eventDate: clean("eventDate"),
     endDate: clean("endDate"),
     startTime: clean("startTime"),

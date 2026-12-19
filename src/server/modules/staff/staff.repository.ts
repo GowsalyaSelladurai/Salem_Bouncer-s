@@ -26,6 +26,10 @@ const ADMIN_STAFF_SELECT = {
   commissionPercentOverride: true,
   createdAt: true,
   updatedAt: true,
+  photos: {
+    select: { id: true, createdAt: true },
+    orderBy: { createdAt: "asc" as const },
+  },
   services: {
     select: {
       service: { select: { id: true, slug: true, name: true } },
@@ -40,6 +44,29 @@ const ADMIN_STAFF_SELECT = {
   },
   _count: { select: { bookingSelections: true } },
 } as const;
+
+export type UploadedPhotoInput = { mimeType: string; data: Buffer; sizeBytes: number };
+
+const STAFF_PHOTO_URL_RE = /^\/api\/v1\/staff-photos\/([0-9a-f-]{36})(?:\?.*)?$/i;
+
+export function extractStaffPhotoId(photoUrl: string | null | undefined): string | null {
+  if (!photoUrl) return null;
+  const match = STAFF_PHOTO_URL_RE.exec(photoUrl);
+  return match ? match[1] : null;
+}
+
+export function resolveStaffPhotoUrls(
+  photoUrl: string | null,
+  photos: readonly { id: string }[] = [],
+): { photoUrl: string | null; secondaryPhotoUrl: string | null } {
+  const primaryId = extractStaffPhotoId(photoUrl) ?? (photoUrl === null ? (photos[0]?.id ?? null) : null);
+  const resolvedPrimary = photoUrl ?? (primaryId ? `/api/v1/staff-photos/${primaryId}` : null);
+  const secondary = photos.find((p) => p.id !== primaryId) ?? null;
+  return {
+    photoUrl: resolvedPrimary,
+    secondaryPhotoUrl: secondary ? `/api/v1/staff-photos/${secondary.id}` : null,
+  };
+}
 
 export function generateStaffCode(displayName: string): string {
   const slug = displayName
@@ -68,7 +95,10 @@ export const staffRepository = {
     return { items, services };
   },
 
-  async createForAdmin(input: AdminStaffCreateInput) {
+  async createForAdmin(
+    input: AdminStaffCreateInput,
+    photos?: { primary?: UploadedPhotoInput; secondary?: UploadedPhotoInput | null },
+  ) {
     return prisma.$transaction(async (tx) => {
       const uniqueServiceIds = [...new Set(input.serviceIds)];
       if (uniqueServiceIds.length > 0) {
@@ -92,7 +122,7 @@ export const staffRepository = {
         throw validationError({ code: "A staff profile with this code already exists." });
       }
 
-      return tx.staffProfile.create({
+      const created = await tx.staffProfile.create({
         data: {
           code,
           displayName: input.displayName,
@@ -118,6 +148,38 @@ export const staffRepository = {
               }
             : {}),
         },
+        select: ADMIN_STAFF_SELECT,
+      });
+
+      if (!photos?.primary) {
+        return created;
+      }
+
+      const primaryPhoto = await tx.staffPhoto.create({
+        data: {
+          staffProfileId: created.id,
+          mimeType: photos.primary.mimeType,
+          data: photos.primary.data,
+          sizeBytes: photos.primary.sizeBytes,
+        },
+        select: { id: true },
+      });
+
+      if (photos.secondary) {
+        await tx.staffPhoto.create({
+          data: {
+            staffProfileId: created.id,
+            mimeType: photos.secondary.mimeType,
+            data: photos.secondary.data,
+            sizeBytes: photos.secondary.sizeBytes,
+          },
+          select: { id: true },
+        });
+      }
+
+      return tx.staffProfile.update({
+        where: { id: created.id },
+        data: { photoUrl: `/api/v1/staff-photos/${primaryPhoto.id}` },
         select: ADMIN_STAFF_SELECT,
       });
     });
@@ -220,16 +282,53 @@ export const staffRepository = {
 
   async savePhotoForAdmin(
     staffId: string,
-    photo: { mimeType: string; data: Buffer; sizeBytes: number },
+    photo: UploadedPhotoInput,
+    slot: 1 | 2 = 1,
   ) {
     return prisma.$transaction(async (tx) => {
       const existing = await tx.staffProfile.findUnique({
         where: { id: staffId },
-        select: { id: true },
+        select: {
+          id: true,
+          photoUrl: true,
+          photos: { select: { id: true }, orderBy: { createdAt: "asc" } },
+        },
       });
       if (!existing) return null;
 
-      await tx.staffPhoto.deleteMany({ where: { staffProfileId: staffId } });
+      const primaryId =
+        extractStaffPhotoId(existing.photoUrl) ??
+        (existing.photoUrl === null ? (existing.photos[0]?.id ?? null) : null);
+
+      if (slot === 2) {
+        // Replace only slot 2; preserve primary photoUrl and slot 1 row.
+        const secondaryIds = existing.photos
+          .filter((p) => p.id !== primaryId)
+          .map((p) => p.id);
+        if (secondaryIds.length > 0) {
+          await tx.staffPhoto.deleteMany({ where: { id: { in: secondaryIds } } });
+        }
+
+        await tx.staffPhoto.create({
+          data: {
+            staffProfileId: staffId,
+            mimeType: photo.mimeType,
+            data: photo.data,
+            sizeBytes: photo.sizeBytes,
+          },
+          select: { id: true },
+        });
+
+        return tx.staffProfile.findUnique({
+          where: { id: staffId },
+          select: ADMIN_STAFF_SELECT,
+        });
+      }
+
+      // Replace only slot 1; preserve slot 2 row if present.
+      if (primaryId) {
+        await tx.staffPhoto.deleteMany({ where: { id: primaryId, staffProfileId: staffId } });
+      }
       const createdPhoto = await tx.staffPhoto.create({
         data: {
           staffProfileId: staffId,
@@ -244,6 +343,36 @@ export const staffRepository = {
       return tx.staffProfile.update({
         where: { id: staffId },
         data: { photoUrl },
+        select: ADMIN_STAFF_SELECT,
+      });
+    });
+  },
+
+  async deleteSecondaryPhotoForAdmin(staffId: string) {
+    return prisma.$transaction(async (tx) => {
+      const existing = await tx.staffProfile.findUnique({
+        where: { id: staffId },
+        select: {
+          id: true,
+          photoUrl: true,
+          photos: { select: { id: true }, orderBy: { createdAt: "asc" } },
+        },
+      });
+      if (!existing) return null;
+
+      const primaryId =
+        extractStaffPhotoId(existing.photoUrl) ??
+        (existing.photoUrl === null ? (existing.photos[0]?.id ?? null) : null);
+      const secondaryIds = existing.photos
+        .filter((p) => p.id !== primaryId)
+        .map((p) => p.id);
+
+      if (secondaryIds.length > 0) {
+        await tx.staffPhoto.deleteMany({ where: { id: { in: secondaryIds } } });
+      }
+
+      return tx.staffProfile.findUnique({
+        where: { id: staffId },
         select: ADMIN_STAFF_SELECT,
       });
     });

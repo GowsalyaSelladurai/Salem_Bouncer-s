@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  BOOKING_BUFFER_MS,
   InvalidBookingIntervalError,
   intervalsOverlap,
+  intervalsOverlapWithBuffer,
   parseAvailabilityInterval,
   parseBookingEventInterval,
   parseTimeTo24Hour,
@@ -305,5 +307,125 @@ describe("Stage 3 admin routes", () => {
       { params: Promise.resolve({ id: SAMPLE_ID }) },
     );
     expect(okAvail.status).toBe(200);
+  });
+});
+
+describe("intervalsOverlapWithBuffer (1-hour booking buffer)", () => {
+  const existing = parseBookingEventInterval({
+    eventDate: new Date("2027-12-18T00:00:00.000Z"),
+    endDate: null,
+    startTime: "18:00",
+    durationLabel: "4 hours",
+  }); // 18:00 - 22:00 IST on 18 Dec
+
+  const intervalFor = (dateIso: string, startTime: string, durationLabel = "4 hours") =>
+    parseBookingEventInterval({
+      eventDate: new Date(`${dateIso}T00:00:00.000Z`),
+      endDate: null,
+      startTime,
+      durationLabel,
+    });
+
+  it("conflicts at 1 hour before, inside buffer before, exact overlap, inside buffer after, and 1 hour after", () => {
+    expect(BOOKING_BUFFER_MS).toBe(60 * 60 * 1000);
+
+    // Ends exactly at 5 PM (1 hour before 6 PM)
+    const endsAt5Pm = intervalFor("2027-12-18", "13:00", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(endsAt5Pm.startAt, endsAt5Pm.endAt, existing.startAt, existing.endAt),
+    ).toBe(true);
+
+    // Inside buffer before (ends at 5:30 PM)
+    const insideBefore = intervalFor("2027-12-18", "13:30", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        insideBefore.startAt,
+        insideBefore.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(true);
+
+    // Exact overlap (6 PM - 10 PM)
+    expect(
+      intervalsOverlapWithBuffer(existing.startAt, existing.endAt, existing.startAt, existing.endAt),
+    ).toBe(true);
+
+    // Inside buffer after (starts at 10:30 PM)
+    const insideAfter = intervalFor("2027-12-18", "22:30", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        insideAfter.startAt,
+        insideAfter.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(true);
+
+    // Starts exactly at 11 PM (1 hour after 10 PM)
+    const startsAt11Pm = intervalFor("2027-12-18", "23:00", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        startsAt11Pm.startAt,
+        startsAt11Pm.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(true);
+  });
+
+  it("allows >1h gaps before/after and same clock time on different calendar dates", () => {
+    const moreThan1HrBefore = intervalFor("2027-12-18", "12:59", "4 hours"); // ends 16:59 IST
+    expect(
+      intervalsOverlapWithBuffer(
+        moreThan1HrBefore.startAt,
+        moreThan1HrBefore.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(false);
+
+    const moreThan1HrAfter = intervalFor("2027-12-18", "23:01", "4 hours"); // starts 23:01 IST
+    expect(
+      intervalsOverlapWithBuffer(
+        moreThan1HrAfter.startAt,
+        moreThan1HrAfter.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(false);
+
+    const nextDaySameClockTime = intervalFor("2027-12-19", "18:00", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        nextDaySameClockTime.startAt,
+        nextDaySameClockTime.endAt,
+        existing.startAt,
+        existing.endAt,
+      ),
+    ).toBe(false);
+  });
+
+  it("detects overlap and buffer conflicts across midnight", () => {
+    const midnightExisting = intervalFor("2027-12-18", "22:00", "4 hours"); // 22:00 Dec 18 -> 02:00 Dec 19
+    const withinAfterBuffer = intervalFor("2027-12-19", "02:30", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        withinAfterBuffer.startAt,
+        withinAfterBuffer.endAt,
+        midnightExisting.startAt,
+        midnightExisting.endAt,
+      ),
+    ).toBe(true);
+
+    const outsideAfterBuffer = intervalFor("2027-12-19", "03:01", "4 hours");
+    expect(
+      intervalsOverlapWithBuffer(
+        outsideAfterBuffer.startAt,
+        outsideAfterBuffer.endAt,
+        midnightExisting.startAt,
+        midnightExisting.endAt,
+      ),
+    ).toBe(false);
   });
 });

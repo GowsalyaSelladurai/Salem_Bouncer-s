@@ -219,7 +219,7 @@ function matchesPreviousDemoStaffConfig(existing, data) {
 }
 
 function getStaffUpdateMode(existing, data) {
-  if (existing.isActive || existing.isAvailableForConsultancy) return "skip";
+  if (existing.isActive && existing.isAvailableForConsultancy) return "skip";
   if (!String(existing.displayName ?? "").startsWith("Demo ")) return "skip";
 
   const hasTimestampDiff =
@@ -227,7 +227,7 @@ function getStaffUpdateMode(existing, data) {
     existing.updatedAt instanceof Date &&
     existing.updatedAt.getTime() !== existing.createdAt.getTime();
 
-  if (!hasTimestampDiff) return "full";
+  if (!hasTimestampDiff && !existing.isActive && !existing.isAvailableForConsultancy) return "full";
   return matchesPreviousDemoStaffConfig(existing, data) ? "activate_only" : "skip";
 }
 

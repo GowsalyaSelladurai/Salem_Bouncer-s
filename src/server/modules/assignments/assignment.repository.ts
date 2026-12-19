@@ -1,12 +1,11 @@
 import { Prisma } from "@prisma/client";
 import {
   InvalidBookingIntervalError,
-  formatIstDateTime,
-  intervalsOverlap,
   parseBookingEventInterval,
 } from "@/lib/booking-interval";
 import { prisma } from "@/server/db/prisma";
 import { notFound, validationError } from "@/server/lib/errors";
+import { findUnavailableStaffIdsForInterval } from "@/server/modules/bookings/booking.repository";
 
 function parseIntervalOrThrowValidation(booking: {
   eventDate: Date;
@@ -55,10 +54,6 @@ function isPgConflictError(error: unknown): boolean {
   return code === "23P01" || code === "23505" || msg.includes("23P01") || msg.includes("BookingAssignment_no_overlap_excl");
 }
 
-function formatConflictMessage(staffName: string, refNumber: string, startAt: Date, endAt: Date): string {
-  return `${staffName} is already assigned to ${refNumber} (${formatIstDateTime(startAt)} – ${formatIstDateTime(endAt)}).`;
-}
-
 export const assignmentRepository = {
   async checkBookingAvailability(bookingId: string) {
     const booking = await prisma.booking.findUnique({
@@ -91,60 +86,31 @@ export const assignmentRepository = {
     const requestedStaffIds = new Set(booking.staffSelections.map((s) => s.staffProfileId));
     const alreadyAssignedIds = new Set(booking.assignments.map((a) => a.staffProfileId));
 
-    const [allStaff, unavailabilities, otherActiveAssignments] = await prisma.$transaction([
-      prisma.staffProfile.findMany({
-        orderBy: [{ isActive: "desc" }, { displayName: "asc" }],
-        select: {
-          id: true,
-          code: true,
-          displayName: true,
-          photoUrl: true,
-          serviceCategory: true,
-          specialization: true,
-          isActive: true,
-          services: {
-            select: {
-              service: { select: { id: true, slug: true, name: true } },
-            },
+    const allStaff = await prisma.staffProfile.findMany({
+      orderBy: [{ isActive: "desc" }, { displayName: "asc" }],
+      select: {
+        id: true,
+        code: true,
+        displayName: true,
+        photoUrl: true,
+        serviceCategory: true,
+        specialization: true,
+        isActive: true,
+        services: {
+          where: { service: { isActive: true } },
+          select: {
+            service: { select: { id: true, slug: true, name: true } },
           },
         },
-      }),
-      prisma.staffUnavailability.findMany({
-        where: {
-          isActive: true,
-          startAt: { lt: interval.endAt },
-          endAt: { gt: interval.startAt },
-        },
-        select: {
-          staffProfileId: true,
-          startAt: true,
-          endAt: true,
-          reason: true,
-          isFullDay: true,
-        },
-      }),
-      prisma.bookingAssignment.findMany({
-        where: {
-          status: "ACTIVE",
-          bookingId: { not: bookingId },
-          booking: { status: { notIn: ["CANCELLED", "COMPLETED"] } },
-        },
-        select: {
-          staffProfileId: true,
-          eventStartAt: true,
-          eventEndAt: true,
-          booking: {
-            select: {
-              referenceNumber: true,
-              eventDate: true,
-              endDate: true,
-              startTime: true,
-              durationLabel: true,
-            },
-          },
-        },
-      }),
-    ]);
+      },
+    });
+
+    const conflicts = await findUnavailableStaffIdsForInterval(
+      prisma,
+      allStaff.map((st) => st.id),
+      interval,
+      bookingId,
+    );
 
     const staff = allStaff.map((st) => {
       const reasons: string[] = [];
@@ -164,26 +130,9 @@ export const assignmentRepository = {
         reasons.push("Already assigned to this booking.");
       }
 
-      for (const unavail of unavailabilities) {
-        if (unavail.staffProfileId === st.id) {
-          reasons.push(
-            `Unavailable (${formatIstDateTime(unavail.startAt)} – ${formatIstDateTime(unavail.endAt)})${unavail.reason ? `: ${unavail.reason}` : "."}`,
-          );
-        }
-      }
-
-      for (const other of otherActiveAssignments) {
-        if (other.staffProfileId !== st.id) continue;
-        const otherInterval =
-          other.eventStartAt && other.eventEndAt
-            ? { startAt: other.eventStartAt, endAt: other.eventEndAt }
-            : parseBookingEventInterval(other.booking);
-
-        if (intervalsOverlap(interval.startAt, interval.endAt, otherInterval.startAt, otherInterval.endAt)) {
-          reasons.push(
-            `Assigned to ${other.booking.referenceNumber} (${formatIstDateTime(otherInterval.startAt)} – ${formatIstDateTime(otherInterval.endAt)}).`,
-          );
-        }
+      const conflictMessage = conflicts.get(st.id);
+      if (conflictMessage) {
+        reasons.push(conflictMessage);
       }
 
       return {
@@ -303,7 +252,10 @@ export const assignmentRepository = {
             id: true,
             displayName: true,
             isActive: true,
-            services: { select: { serviceId: true } },
+            services: {
+              where: { service: { isActive: true } },
+              select: { serviceId: true },
+            },
           },
         });
 
@@ -343,65 +295,18 @@ export const assignmentRepository = {
           });
         }
 
-        // Overlapping unavailability
-        const unavailConflict = await tx.staffUnavailability.findFirst({
-          where: {
-            staffProfileId: { in: uniqueStaffIds },
-            isActive: true,
-            startAt: { lt: interval.endAt },
-            endAt: { gt: interval.startAt },
-          },
-          select: {
-            startAt: true,
-            endAt: true,
-            reason: true,
-            staffProfile: { select: { displayName: true } },
-          },
-        });
-        if (unavailConflict) {
-          throw validationError({
-            staffIds: `${unavailConflict.staffProfile.displayName} is marked unavailable (${formatIstDateTime(unavailConflict.startAt)} – ${formatIstDateTime(unavailConflict.endAt)})${unavailConflict.reason ? `: ${unavailConflict.reason}` : "."}`,
-          });
-        }
-
-        // Overlapping active assignments on other bookings
-        const otherAssignments = await tx.bookingAssignment.findMany({
-          where: {
-            staffProfileId: { in: uniqueStaffIds },
-            status: "ACTIVE",
-            bookingId: { not: params.bookingId },
-            booking: { status: { notIn: ["CANCELLED", "COMPLETED"] } },
-          },
-          select: {
-            eventStartAt: true,
-            eventEndAt: true,
-            staffProfile: { select: { displayName: true } },
-            booking: {
-              select: {
-                referenceNumber: true,
-                eventDate: true,
-                endDate: true,
-                startTime: true,
-                durationLabel: true,
-              },
-            },
-          },
-        });
-        for (const other of otherAssignments) {
-          const otherInterval =
-            other.eventStartAt && other.eventEndAt
-              ? { startAt: other.eventStartAt, endAt: other.eventEndAt }
-              : parseBookingEventInterval(other.booking);
-          if (intervalsOverlap(interval.startAt, interval.endAt, otherInterval.startAt, otherInterval.endAt)) {
-            throw validationError({
-              staffIds: formatConflictMessage(
-                other.staffProfile.displayName,
-                other.booking.referenceNumber,
-                otherInterval.startAt,
-                otherInterval.endAt,
-              ),
-            });
-          }
+        // Overlapping unavailability, active assignments, and reserving staff selections (with 1-hour buffer)
+        const conflicts = await findUnavailableStaffIdsForInterval(
+          tx,
+          uniqueStaffIds,
+          interval,
+          params.bookingId,
+        );
+        if (conflicts.size > 0) {
+          const firstConflict =
+            conflicts.values().next().value ??
+            "One or more selected staff members are unavailable.";
+          throw validationError({ staffIds: firstConflict });
         }
 
         for (const staffProfileId of uniqueStaffIds) {
@@ -524,7 +429,10 @@ export const assignmentRepository = {
             id: true,
             displayName: true,
             isActive: true,
-            services: { select: { serviceId: true } },
+            services: {
+              where: { service: { isActive: true } },
+              select: { serviceId: true },
+            },
           },
         });
         if (!replacement) {
@@ -562,57 +470,15 @@ export const assignmentRepository = {
 
         const interval = parseIntervalOrThrowValidation(booking);
 
-        const unavailConflict = await tx.staffUnavailability.findFirst({
-          where: {
-            staffProfileId: params.replacementStaffId,
-            isActive: true,
-            startAt: { lt: interval.endAt },
-            endAt: { gt: interval.startAt },
-          },
-          select: { startAt: true, endAt: true, reason: true },
-        });
-        if (unavailConflict) {
-          throw validationError({
-            replacementStaffId: `${replacement.displayName} is marked unavailable (${formatIstDateTime(unavailConflict.startAt)} – ${formatIstDateTime(unavailConflict.endAt)})${unavailConflict.reason ? `: ${unavailConflict.reason}` : "."}`,
-          });
-        }
-
-        const otherAssignments = await tx.bookingAssignment.findMany({
-          where: {
-            staffProfileId: params.replacementStaffId,
-            status: "ACTIVE",
-            bookingId: { not: params.bookingId },
-            booking: { status: { notIn: ["CANCELLED", "COMPLETED"] } },
-          },
-          select: {
-            eventStartAt: true,
-            eventEndAt: true,
-            booking: {
-              select: {
-                referenceNumber: true,
-                eventDate: true,
-                endDate: true,
-                startTime: true,
-                durationLabel: true,
-              },
-            },
-          },
-        });
-        for (const other of otherAssignments) {
-          const otherInterval =
-            other.eventStartAt && other.eventEndAt
-              ? { startAt: other.eventStartAt, endAt: other.eventEndAt }
-              : parseBookingEventInterval(other.booking);
-          if (intervalsOverlap(interval.startAt, interval.endAt, otherInterval.startAt, otherInterval.endAt)) {
-            throw validationError({
-              replacementStaffId: formatConflictMessage(
-                replacement.displayName,
-                other.booking.referenceNumber,
-                otherInterval.startAt,
-                otherInterval.endAt,
-              ),
-            });
-          }
+        const conflicts = await findUnavailableStaffIdsForInterval(
+          tx,
+          [params.replacementStaffId],
+          interval,
+          params.bookingId,
+        );
+        const conflictMsg = conflicts.get(params.replacementStaffId);
+        if (conflictMsg) {
+          throw validationError({ replacementStaffId: conflictMsg });
         }
 
         const createdReplacement = await tx.bookingAssignment.create({

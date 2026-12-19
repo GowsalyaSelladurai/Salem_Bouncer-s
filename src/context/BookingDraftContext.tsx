@@ -12,7 +12,11 @@ import {
 interface BookingDraftContextValue {
   draft: BookingDraftState;
   hydrated: boolean;
-  updateDraft: (patch: Partial<BookingDraftState>) => void;
+  updateDraft: (
+    patch:
+      | Partial<BookingDraftState>
+      | ((prev: BookingDraftState) => Partial<BookingDraftState>),
+  ) => void;
   toggleService: (slug: string) => void;
   setSelectedStaffIds: (ids: string[]) => void;
   toggleSelectedStaffId: (id: string) => void;
@@ -42,8 +46,15 @@ export function BookingDraftProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const updateDraft = useCallback(
-    (patch: Partial<BookingDraftState>) => {
-      commit((prev) => ({ ...prev, ...patch }));
+    (
+      patch:
+        | Partial<BookingDraftState>
+        | ((prev: BookingDraftState) => Partial<BookingDraftState>),
+    ) => {
+      commit((prev) => ({
+        ...prev,
+        ...(typeof patch === "function" ? patch(prev) : patch),
+      }));
     },
     [commit],
   );

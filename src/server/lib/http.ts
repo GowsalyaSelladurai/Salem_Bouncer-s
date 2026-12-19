@@ -216,3 +216,46 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
     throw invalidJson();
   }
 }
+
+/**
+ * Read and parse a multipart/form-data body with a hard size cap enforced while streaming,
+ * so a missing or lying Content-Length cannot make the server buffer an oversized upload.
+ */
+export async function readMultipartFormData(request: Request, maxBytes: number): Promise<FormData> {
+  const contentType = (request.headers.get("content-type") ?? "").trim();
+  if (!/^multipart\/form-data(\s*;.*)?$/i.test(contentType)) {
+    throw unsupportedMediaType();
+  }
+
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw payloadTooLarge();
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) {
+    throw payloadTooLarge();
+  }
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw payloadTooLarge();
+    }
+    chunks.push(value);
+  }
+
+  const headers = new Headers();
+  headers.set("content-type", contentType);
+  const boundedReq = new Request(request.url, {
+    method: request.method,
+    headers,
+    body: Buffer.concat(chunks),
+  });
+  return boundedReq.formData();
+}

@@ -4,18 +4,20 @@ import { notFound } from "@/server/lib/errors";
 import type { Logger } from "@/server/lib/logger";
 import type { AdminStaffItem, AdminStaffListData } from "@/types/booking-api";
 import type { AdminStaffCreateInput, AdminStaffPatchInput } from "./staff.admin.schema";
-import { staffRepository } from "./staff.repository";
+import { resolveStaffPhotoUrls, staffRepository, type UploadedPhotoInput } from "./staff.repository";
 
 type RepoStaffRow = Awaited<ReturnType<typeof staffRepository.listForAdmin>>["items"][number];
 
 function toAdminStaffItem(row: RepoStaffRow): AdminStaffItem {
+  const { photoUrl, secondaryPhotoUrl } = resolveStaffPhotoUrls(row.photoUrl, row.photos);
   return {
     id: row.id,
     applicationId: row.applicationId,
     applicationRef: row.application ? referenceNo(row.application.applicationNo) : null,
     code: row.code,
     displayName: row.displayName,
-    photoUrl: row.photoUrl,
+    photoUrl,
+    secondaryPhotoUrl,
     serviceCategory: row.serviceCategory,
     gender: row.gender,
     heightCm: row.heightCm,
@@ -57,12 +59,19 @@ export const staffAdminService = {
     };
   },
 
-  async createStaff(input: AdminStaffCreateInput, admin: AdminIdentity, log: Logger): Promise<AdminStaffItem> {
-    const created = await staffRepository.createForAdmin(input);
+  async createStaff(
+    input: AdminStaffCreateInput,
+    admin: AdminIdentity,
+    log: Logger,
+    photos?: { primary?: UploadedPhotoInput; secondary?: UploadedPhotoInput | null },
+  ): Promise<AdminStaffItem> {
+    const created = await staffRepository.createForAdmin(input, photos);
     log.info("admin staff created", {
       staffId: created.id,
       code: created.code,
       adminId: admin.adminId,
+      hasPrimaryPhoto: Boolean(photos?.primary),
+      hasSecondaryPhoto: Boolean(photos?.secondary),
     });
     return toAdminStaffItem(created);
   },
@@ -90,16 +99,33 @@ export const staffAdminService = {
 
   async uploadStaffPhoto(
     id: string,
-    photo: { mimeType: string; data: Buffer; sizeBytes: number },
+    photo: UploadedPhotoInput,
     admin: AdminIdentity,
     log: Logger,
+    slot: 1 | 2 = 1,
   ): Promise<AdminStaffItem> {
-    const updated = await staffRepository.savePhotoForAdmin(id, photo);
+    const updated = await staffRepository.savePhotoForAdmin(id, photo, slot);
     if (!updated) throw notFound("Staff profile not found.");
 
     log.info("admin staff photo updated", {
       staffId: updated.id,
+      slot,
       sizeBytes: photo.sizeBytes,
+      adminId: admin.adminId,
+    });
+    return toAdminStaffItem(updated);
+  },
+
+  async deleteSecondaryPhoto(
+    id: string,
+    admin: AdminIdentity,
+    log: Logger,
+  ): Promise<AdminStaffItem> {
+    const updated = await staffRepository.deleteSecondaryPhotoForAdmin(id);
+    if (!updated) throw notFound("Staff profile not found.");
+
+    log.info("admin staff secondary photo deleted", {
+      staffId: updated.id,
       adminId: admin.adminId,
     });
     return toAdminStaffItem(updated);

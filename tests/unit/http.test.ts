@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { resetEnvCache } from "@/server/config/env";
+import { parseEnv, resetEnvCache } from "@/server/config/env";
 import { getClientIp } from "@/server/lib/client-ip";
 import { jsonFailure, readJsonBody, toAppError } from "@/server/lib/http";
 import { AppError, rateLimited } from "@/server/lib/errors";
@@ -124,6 +124,85 @@ describe("assertAllowedOrigin", () => {
       expect(() => assertAllowedOrigin(new Headers({ origin: bad }))).toThrowError(
         expect.objectContaining({ status: 403 }),
       );
+    }
+  });
+
+  it("enforces ALLOWED_ORIGINS and missing Origin rules in production while preserving Bearer server calls and dev mode", () => {
+    const envMutable = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = envMutable.NODE_ENV;
+    const originalClientIpHeader = envMutable.CLIENT_IP_HEADER;
+    const originalProxyHops = envMutable.TRUSTED_PROXY_HOPS;
+    const originalDb = envMutable.DATABASE_URL;
+    const originalHashSecret = envMutable.RATE_LIMIT_HASH_SECRET;
+
+    try {
+      const prodBase = {
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://user:pass@localhost:5432/salem",
+        RATE_LIMIT_HASH_SECRET: "a".repeat(32),
+        CLIENT_IP_HEADER: "x-forwarded-for",
+        TRUSTED_PROXY_HOPS: "1",
+      };
+
+      expect(() => parseEnv(prodBase)).toThrow();
+      expect(() => parseEnv({ ...prodBase, ALLOWED_ORIGINS: "" })).toThrow();
+      expect(() => parseEnv({ ...prodBase, ALLOWED_ORIGINS: "https://salembouncers.example/path" })).toThrow();
+      expect(() =>
+        parseEnv({ ...prodBase, ALLOWED_ORIGINS: "https://salembouncers.example" }),
+      ).not.toThrow();
+
+      envMutable.NODE_ENV = "production";
+      envMutable.DATABASE_URL = prodBase.DATABASE_URL;
+      envMutable.RATE_LIMIT_HASH_SECRET = prodBase.RATE_LIMIT_HASH_SECRET;
+      envMutable.CLIENT_IP_HEADER = prodBase.CLIENT_IP_HEADER;
+      envMutable.TRUSTED_PROXY_HOPS = prodBase.TRUSTED_PROXY_HOPS;
+      envMutable.ALLOWED_ORIGINS = "https://salembouncers.example";
+      resetEnvCache();
+
+      // 1. Missing Origin, no Authorization in production -> 403
+      expect(() => assertAllowedOrigin(new Headers())).toThrowError(
+        expect.objectContaining({ status: 403 }),
+      );
+
+      // 2. Missing Origin, arbitrary Bearer token, no Cookie in production -> 403
+      expect(() =>
+        assertAllowedOrigin(new Headers({ authorization: "Bearer arbitrary-token" })),
+      ).toThrowError(expect.objectContaining({ status: 403 }));
+
+      // 3. Missing Origin, arbitrary Bearer token with Cookie in production -> 403
+      expect(() =>
+        assertAllowedOrigin(
+          new Headers({
+            authorization: "Bearer arbitrary-token",
+            cookie: "sb_admin_session=tok",
+          }),
+        ),
+      ).toThrowError(expect.objectContaining({ status: 403 }));
+
+      // 4. Valid configured Origin in production -> accepted
+      expect(() =>
+        assertAllowedOrigin(new Headers({ origin: "https://salembouncers.example" })),
+      ).not.toThrow();
+
+      // 5. Untrusted Origin in production -> 403
+      expect(() =>
+        assertAllowedOrigin(new Headers({ origin: "https://evil.example" })),
+      ).toThrowError(expect.objectContaining({ status: 403 }));
+
+      // 6. Development behavior remains compatible when Origin or ALLOWED_ORIGINS is omitted
+      envMutable.NODE_ENV = "development";
+      delete envMutable.ALLOWED_ORIGINS;
+      resetEnvCache();
+      expect(() =>
+        assertAllowedOrigin(new Headers({ cookie: "sb_admin_session=tok" })),
+      ).not.toThrow();
+    } finally {
+      envMutable.NODE_ENV = originalNodeEnv;
+      envMutable.CLIENT_IP_HEADER = originalClientIpHeader;
+      envMutable.TRUSTED_PROXY_HOPS = originalProxyHops;
+      envMutable.DATABASE_URL = originalDb;
+      envMutable.RATE_LIMIT_HASH_SECRET = originalHashSecret;
+      resetEnvCache();
     }
   });
 });

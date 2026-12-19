@@ -4,12 +4,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
-import { SERVICES } from "@/data/mock";
+import { fetchBookingCatalog, peekBookingCatalogCache } from "@/lib/api/booking-client";
+import type { PublicServiceItem } from "@/types/booking-api";
 
 const serviceImages: Record<string, string> = {
   "celebrity-vip-bouncers": "/videos/images/bouncers.png",
@@ -239,7 +241,7 @@ function ElectricServiceCard({
   service,
   index,
 }: {
-  service: (typeof SERVICES)[number];
+  service: PublicServiceItem;
   index: number;
 }) {
   return (
@@ -282,7 +284,7 @@ function ElectricServiceCard({
         </h3>
 
         <p className="mt-3 min-h-[60px] text-sm leading-6 text-stone-400">
-          {service.text}
+          {service.description}
         </p>
 
         <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-5">
@@ -308,6 +310,51 @@ function ElectricServiceCard({
 ========================================== */
 
 export default function OurServices() {
+  const [services, setServices] = useState<PublicServiceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadServices = useCallback(async (signal?: AbortSignal) => {
+    const cached = peekBookingCatalogCache({ servicesOnly: true });
+    if (cached) {
+      setServices(cached.data.services);
+      setError(null);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
+    try {
+      const catalog = await fetchBookingCatalog(
+        signal,
+        { servicesOnly: true },
+        { forceRefresh: Boolean(cached?.isStale) },
+      );
+      if (signal?.aborted) return;
+      setServices(catalog.services);
+      setError(null);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (!cached) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load services.",
+        );
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadServices(controller.signal);
+    return () => controller.abort();
+  }, [loadServices]);
+
   return (
     <section className="relative overflow-hidden bg-[#E8DDCE] px-4 py-20 text-black sm:px-6 lg:py-28">
       {/* Background glow */}
@@ -340,15 +387,36 @@ export default function OurServices() {
         </div>
 
         {/* SERVICE CARDS */}
-        <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((service, index) => (
-            <ElectricServiceCard
-              key={service.slug}
-              service={service}
-              index={index}
-            />
-          ))}
-        </div>
+        {loading ? (
+          <div className="py-12 text-center text-sm font-medium text-stone-700">
+            Loading services…
+          </div>
+        ) : error ? (
+          <div className="py-12 text-center">
+            <p className="text-sm text-stone-700">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadServices()}
+              className="mt-4 rounded-full bg-[#E6B325] px-6 py-2.5 text-xs font-bold uppercase text-black"
+            >
+              Retry
+            </button>
+          </div>
+        ) : services.length === 0 ? (
+          <div className="py-12 text-center text-sm text-stone-700">
+            No active services available right now.
+          </div>
+        ) : (
+          <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service, index) => (
+              <ElectricServiceCard
+                key={service.id}
+                service={service}
+                index={index}
+              />
+            ))}
+          </div>
+        )}
 
         {/* ENQUIRY BUTTON */}
         <div className="mt-16 text-center">

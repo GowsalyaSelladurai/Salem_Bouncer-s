@@ -16,6 +16,86 @@ if(!res.ok||body?.success===false){const e=body?.error;throw new ApiRequestError
 if(body&&typeof body==="object"&&body.success===true&&"data"in body){return body.data as T}
 return body as T;}
 
+export const ADMIN_CACHE_KEYS = {
+  STAFF: "/api/admin/staff",
+  PACKAGES: "/api/admin/packages",
+  SERVICES: "/api/admin/services",
+} as const;
+
+const ADMIN_CACHE_TTL_MS = 60_000;
+const ADMIN_CACHE_STALE_MAX_MS = 10 * 60_000;
+const adminMemoryCache = new Map<string, { data: unknown; expiresAt: number; storedAt: number }>();
+const adminInFlight = new Map<string, Promise<unknown>>();
+
+export function peekAdminCache<T>(key: string): { data: T; isStale: boolean } | null {
+  const entry = adminMemoryCache.get(key);
+  if (!entry) return null;
+  const now = Date.now();
+  if (now - entry.storedAt > ADMIN_CACHE_STALE_MAX_MS) {
+    adminMemoryCache.delete(key);
+    return null;
+  }
+  return { data: entry.data as T, isStale: entry.expiresAt <= now };
+}
+
+export async function fetchAdminCached<T>(
+  key: string,
+  options?: { signal?: AbortSignal; forceRefresh?: boolean; ttlMs?: number },
+): Promise<T> {
+  if (options?.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  const ttlMs = options?.ttlMs ?? ADMIN_CACHE_TTL_MS;
+  if (!options?.forceRefresh) {
+    const peeked = peekAdminCache<T>(key);
+    if (peeked && !peeked.isStale) {
+      return peeked.data;
+    }
+  }
+
+  let promise = adminInFlight.get(key) as Promise<T> | undefined;
+  if (!promise) {
+    promise = api<T>(key)
+      .then((data) => {
+        const storedAt = Date.now();
+        adminMemoryCache.set(key, { data, expiresAt: storedAt + ttlMs, storedAt });
+        return data;
+      })
+      .finally(() => {
+        adminInFlight.delete(key);
+      });
+    adminInFlight.set(key, promise);
+  }
+
+  if (!options?.signal) return promise;
+  const signal = options.signal;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise!.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+export function invalidateAdminCache(...keys: string[]): void {
+  if (keys.length === 0) {
+    adminMemoryCache.clear();
+    adminInFlight.clear();
+    return;
+  }
+  for (const key of keys) {
+    adminMemoryCache.delete(key);
+  }
+}
+
 const SIDE:Record<ApiPhotoView,PhotoSide>={FRONT:"front",RIGHT:"right",LEFT:"left",BACK:"back"};
 export const formatDate=(iso:string)=>new Date(iso).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});
 const STATUS={PENDING:"Pending",ACCEPTED:"Accepted",REJECTED:"Rejected"} as const;

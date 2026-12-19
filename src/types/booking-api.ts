@@ -13,6 +13,7 @@ export interface PublicStaffItem {
   code: string;
   displayName: string;
   photoUrl: string | null;
+  secondaryPhotoUrl?: string | null;
   serviceCategory: string;
   gender: string;
   heightCm: number;
@@ -30,6 +31,7 @@ export interface PublicPackageItem {
   id: string;
   code: string;
   name: string;
+  imageUrl?: string | null;
   description: string;
   priceInr: number;
   includedStaffCount: number;
@@ -199,6 +201,7 @@ export interface AdminStaffItem {
   code: string;
   displayName: string;
   photoUrl: string | null;
+  secondaryPhotoUrl: string | null;
   serviceCategory: string;
   gender: string;
   heightCm: number;
@@ -234,6 +237,7 @@ export interface AdminPackageItem {
   id: string;
   code: string;
   name: string;
+  imageUrl: string | null;
   description: string;
   priceInr: number;
   includedStaffCount: number;
@@ -251,7 +255,14 @@ export interface AdminPackageItem {
 export interface AdminPackageListData {
   items: AdminPackageItem[];
   services: PublicServiceItem[];
-  staffOptions: { id: string; code: string; displayName: string; serviceCategory: string; isActive: boolean }[];
+  staffOptions: {
+    id: string;
+    code: string;
+    displayName: string;
+    serviceCategory: string;
+    isActive: boolean;
+    serviceIds: string[];
+  }[];
   counts: {
     total: number;
     active: number;

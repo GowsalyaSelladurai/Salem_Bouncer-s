@@ -1,17 +1,20 @@
 import type { AdminIdentity } from "@/server/auth/admin-guard";
 import { notFound } from "@/server/lib/errors";
 import type { Logger } from "@/server/lib/logger";
+import { getPackagePhotoUrl } from "@/server/storage/packagePhotoStorage";
 import type { AdminPackageItem, AdminPackageListData } from "@/types/booking-api";
 import type { AdminPackageCreateInput, AdminPackagePatchInput } from "./package.admin.schema";
 import { packageRepository } from "./package.repository";
 
 type RepoPackageRow = Awaited<ReturnType<typeof packageRepository.listForAdmin>>["items"][number];
 
-function toAdminPackageItem(row: RepoPackageRow): AdminPackageItem {
+async function toAdminPackageItem(row: RepoPackageRow): Promise<AdminPackageItem> {
+  const imageUrl = await getPackagePhotoUrl(row.id);
   return {
     id: row.id,
     code: row.code,
     name: row.name,
+    imageUrl,
     description: row.description,
     priceInr: row.priceInr,
     includedStaffCount: row.includedStaffCount,
@@ -30,19 +33,31 @@ function toAdminPackageItem(row: RepoPackageRow): AdminPackageItem {
 export const packageAdminService = {
   async listPackages(log: Logger): Promise<AdminPackageListData> {
     const { items, services, staffOptions } = await packageRepository.listForAdmin();
-    const mapped = items.map(toAdminPackageItem);
+    const mapped = await Promise.all(items.map(toAdminPackageItem));
 
     log.info("admin packages listed", { total: mapped.length });
 
     return {
       items: mapped,
       services,
-      staffOptions,
+      staffOptions: staffOptions.map((st) => ({
+        id: st.id,
+        code: st.code,
+        displayName: st.displayName,
+        serviceCategory: st.serviceCategory,
+        isActive: st.isActive,
+        serviceIds: st.services.map((s) => s.serviceId),
+      })),
       counts: {
         total: mapped.length,
         active: mapped.filter((p) => p.isActive).length,
       },
     };
+  },
+
+  async getPackageById(id: string): Promise<AdminPackageItem | null> {
+    const row = await packageRepository.findByIdForAdmin(id);
+    return row ? toAdminPackageItem(row) : null;
   },
 
   async createPackage(

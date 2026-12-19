@@ -2,6 +2,7 @@ import "server-only";
 import {NextResponse} from "next/server";
 import {ZodError} from "zod";
 import {Prisma} from "@prisma/client";
+import {AppError} from "@/server/lib/errors";
 
 /* Consistent JSON error shape for every API route:
    { error: { code, message, fields? } } */
@@ -21,6 +22,10 @@ export function zodFields(e:ZodError):Record<string,string>{
 const out:Record<string,string>={};for(const i of e.issues){const k=i.path.join(".")||"_";if(!out[k])out[k]=i.message}return out;}
 
 export function errorResponse(err:unknown):NextResponse{
+if(err instanceof AppError){
+const headers=new Headers(err.headers);
+if(err.retryAfterSeconds!==undefined){headers.set("Retry-After",String(Math.max(1,Math.ceil(err.retryAfterSeconds))));}
+return NextResponse.json({error:{code:err.code,message:err.message,...(err.fieldErrors?{fields:err.fieldErrors}:{})}},{status:err.status,headers});}
 if(err instanceof ApiError){
 const res=NextResponse.json({error:{code:err.code,message:err.message,...(err.fields?{fields:err.fields}:{})}},{status:err.status});
 const ra=(err as ApiError&{retryAfterSec?:number}).retryAfterSec;if(ra)res.headers.set("Retry-After",String(ra));return res;}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@/server/lib/errors";
-import { parseBookingInput, parseBookingTrackInput } from "@/server/modules/bookings/booking.schema";
+import { parseBookingInput, parseBookingTrackInput, parseCatalogFilterQuery } from "@/server/modules/bookings/booking.schema";
 
 const futureDate = "2099-12-20";
 const futureEndDate = "2099-12-22";
@@ -129,6 +129,33 @@ describe("parseBookingInput", () => {
         }),
       ).selectedStaffIds,
     ).toBeDefined();
+  });
+
+  it("derives eventType from serviceSlugs when omitted and accepts service-derived eventType", () => {
+    const { eventType: _omitted, ...withoutEventType } = baseConsultancy;
+    const derived = parseBookingInput(withoutEventType);
+    expect(derived.eventType).toBe("wedding-events, celebrity-vip-bouncers");
+
+    const custom = parseBookingInput({
+      ...withoutEventType,
+      eventType: "Wedding Events, Celebrity & VIP Bouncers",
+    });
+    expect(custom.eventType).toBe("Wedding Events, Celebrity & VIP Bouncers");
+  });
+});
+
+describe("parseCatalogFilterQuery", () => {
+  it("parses servicesOnly and deduplicated serviceSlugs", () => {
+    expect(parseCatalogFilterQuery(new URLSearchParams("servicesOnly=1"))).toEqual({
+      servicesOnly: true,
+    });
+    expect(
+      parseCatalogFilterQuery(
+        new URLSearchParams("serviceSlugs=wedding-events,pso,wedding-events"),
+      ),
+    ).toEqual({
+      serviceSlugs: ["wedding-events", "pso"],
+    });
   });
 });
 

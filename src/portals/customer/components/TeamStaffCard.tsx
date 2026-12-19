@@ -13,6 +13,7 @@ export default function TeamStaffCard({
   onView?: (s: Staff) => void;
 }) {
   const [flipped, setFlipped] = useState(false);
+  const [imgError, setImgError] = useState(false);
  
   const ini = s.name
     .split(" ")
@@ -30,7 +31,16 @@ export default function TeamStaffCard({
           <span className="staff-card-model">{s.model}</span>
  
           <div className="staff-card-avatar">
-            {ini}
+            {s.image && !imgError ? (
+              <img
+                src={s.image}
+                alt={s.name}
+                className="h-full w-full rounded-full object-cover object-top"
+                onError={() => setImgError(true)}
+              />
+            ) : (
+              ini
+            )}
           </div>
  
           <div className="staff-card-front-info">
@@ -89,7 +99,7 @@ export default function TeamStaffCard({
             )}
  
             <Link
-              href={`/customer/booking?staff=${encodeURIComponent(s.name)}`}
+              href={`/customer/booking?staffIds=${encodeURIComponent(String(s.id))}`}
               className="staff-select-button"
             >
               SELECT MEMBER

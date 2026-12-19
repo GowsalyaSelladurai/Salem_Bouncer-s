@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PackageAvatar from "@/components/shared/PackageAvatar";
 import { useBookingDraft } from "@/context/BookingDraftContext";
-import { fetchBookingCatalog } from "@/lib/api/booking-client";
+import { BOOKING_DURATION_OPTIONS } from "@/lib/booking-constants";
+import { fetchBookingCatalog, peekBookingCatalogCache } from "@/lib/api/booking-client";
 import {
   filterEligibleConsultancyStaff,
   filterEligiblePackages,
@@ -33,38 +35,65 @@ export default function BookingSelectPage() {
     Number.isFinite(parsedStaffCount) && parsedStaffCount >= 1 ? parsedStaffCount : 1;
 
   const hasSelectedServices = draft.selectedServices.length > 0;
-  const hasEventInterval = Boolean(
-    draft.eventDate.trim() && draft.startTime.trim() && draft.duration.trim(),
+  const selectedServicesKey = useMemo(
+    () => [...draft.selectedServices].sort().join(","),
+    [draft.selectedServices],
   );
+  const effectiveDuration = draft.duration.trim() || BOOKING_DURATION_OPTIONS[0];
+  const hasEventInterval = Boolean(draft.eventDate.trim() && draft.startTime.trim());
 
   const loadCatalog = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
+      if (!hasSelectedServices) {
+        setCatalog(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+      const filters = {
+        mode: draft.bookingModel,
+        serviceSlugs: draft.selectedServices,
+        ...(hasEventInterval
+          ? {
+              eventDate: draft.eventDate.trim(),
+              endDate: effectiveDuration === "Multiple days" ? draft.endDate.trim() : undefined,
+              startTime: draft.startTime.trim(),
+              duration: effectiveDuration,
+            }
+          : {}),
+      };
+      const cached = peekBookingCatalogCache(filters);
+      if (cached) {
+        setCatalog(cached.data);
+        setError(null);
+        setLoading(false);
+        if (!cached.isStale) return;
+      } else {
+        setLoading(true);
+        setCatalog(null);
+        setError(null);
+      }
+
       try {
-        const data = await fetchBookingCatalog(
-          signal,
-          hasEventInterval
-            ? {
-                eventDate: draft.eventDate.trim(),
-                endDate: draft.duration === "Multiple days" ? draft.endDate.trim() : undefined,
-                startTime: draft.startTime.trim(),
-                duration: draft.duration.trim(),
-              }
-            : undefined,
-        );
+        const data = await fetchBookingCatalog(signal, filters, {
+          forceRefresh: Boolean(cached?.isStale),
+        });
+        if (signal?.aborted) return;
         setCatalog(data);
+        setError(null);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setCatalog(null);
-        setError(
-          err instanceof Error ? err.message : "Could not load available bouncers and packages.",
-        );
+        if (!cached) {
+          setCatalog(null);
+          setError(
+            err instanceof Error ? err.message : "Could not load available bouncers and packages.",
+          );
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [hasEventInterval, draft.eventDate, draft.endDate, draft.startTime, draft.duration],
+    [hasSelectedServices, selectedServicesKey, draft.bookingModel, hasEventInterval, draft.eventDate, draft.endDate, draft.startTime, effectiveDuration],
   );
 
   useEffect(() => {
@@ -131,11 +160,7 @@ export default function BookingSelectPage() {
       );
       return;
     }
-    const staffQuery =
-      draft.bookingModel === "CONSULTANCY" && draft.selectedStaffIds.length > 0
-        ? `?staffIds=${encodeURIComponent(draft.selectedStaffIds.join(","))}`
-        : "";
-    router.push(`/customer/booking${staffQuery}`);
+    router.push("/customer/booking");
   };
 
   return (
@@ -279,7 +304,9 @@ export default function BookingSelectPage() {
 
             {loading ? (
               <div className="rounded-2xl border border-[#E5DEC9] bg-white p-10 text-center text-sm text-stone-500">
-                Loading eligible bouncers and packages…
+                {draft.bookingModel === "CONSULTANCY"
+                  ? "Loading eligible bouncers…"
+                  : "Loading eligible packages…"}
               </div>
             ) : error ? (
               <div
@@ -435,7 +462,7 @@ export default function BookingSelectPage() {
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-[#111111]">
+                            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-[#111111]">
                               <input
                                 type="checkbox"
                                 checked={isSelected}
@@ -445,6 +472,7 @@ export default function BookingSelectPage() {
                                 }}
                                 className="h-4 w-4 accent-[#B8860B]"
                               />
+                              <PackageAvatar name={pkg.name} imageUrl={pkg.imageUrl} size="sm" />
                               <span>{pkg.name}</span>
                             </label>
                             <span className="text-sm font-bold text-[#8F630A]">

@@ -1,15 +1,39 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { NextResponse, type NextRequest } from "next/server";
+import { prisma } from "@/server/db/prisma";
+import { requireAdmin } from "@/server/auth/admin-guard";
+import { conflict, notFound, validationError } from "@/server/lib/errors";
+import { readJsonBody, withApiHandler } from "@/server/lib/http";
+import { assertAllowedOrigin } from "@/server/lib/request-guards";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 8192;
 
 const isUniqueError = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002";
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: string }).code === "P2002";
+
+function galleryJson(data: unknown, requestId: string, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Request-Id": requestId,
+    },
+  });
+}
 
 // GET - admin: all categories | customer (?view=customer): only visible ones
 export async function GET(request: NextRequest) {
-  try {
-    const view = request.nextUrl.searchParams.get("view");
+  return withApiHandler("admin.gallery.categories.list", async (req, { requestId }) => {
+    const view = req.nextUrl.searchParams.get("view");
+    if (view !== "customer") {
+      await requireAdmin(req);
+    }
 
     const categories = await prisma.adminGalleryCategory.findMany({
       where: view === "customer" ? { isVisible: true } : undefined,
@@ -17,120 +41,120 @@ export async function GET(request: NextRequest) {
       select: { id: true, name: true, isVisible: true },
     });
 
-    return NextResponse.json({ categories });
-  } catch (error) {
-    console.error("Category fetch error:", error);
-    return NextResponse.json({ error: "Failed to fetch categories" }, { status: 500 });
-  }
+    return galleryJson({ categories }, requestId);
+  })(request);
 }
 
-// POST - admin creates a category (instantly visible to customers)
+// POST - admin creates a category
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const name = String(body.name || "").trim();
+  return withApiHandler("admin.gallery.categories.create", async (req, { requestId, log }) => {
+    assertAllowedOrigin(req.headers);
+    const admin = await requireAdmin(req);
 
+    const body = (await readJsonBody(req, MAX_BODY_BYTES)) as Record<string, unknown>;
+    const name = String(body?.name ?? "").trim().slice(0, 100);
     if (!name) {
-      return NextResponse.json({ error: "Category name is required" }, { status: 400 });
+      throw validationError({ name: "Category name is required." });
     }
 
-    const category = await prisma.adminGalleryCategory.create({
-      data: { name, isVisible: body.isVisible !== false },
-      select: { id: true, name: true, isVisible: true },
-    });
-
-    return NextResponse.json(category, { status: 201 });
-  } catch (error) {
-    console.error("Category create error:", error);
-
-    if (isUniqueError(error)) {
-      return NextResponse.json({ error: "This category already exists" }, { status: 409 });
+    try {
+      const category = await prisma.adminGalleryCategory.create({
+        data: { name, isVisible: body.isVisible !== false },
+        select: { id: true, name: true, isVisible: true },
+      });
+      log.info("admin gallery category created", { categoryId: category.id, adminId: admin.adminId });
+      return galleryJson(category, requestId, 201);
+    } catch (error) {
+      if (isUniqueError(error)) {
+        throw conflict("This category already exists.");
+      }
+      throw error;
     }
-    return NextResponse.json({ error: "Failed to create category" }, { status: 500 });
-  }
+  })(request);
 }
 
 // PATCH - rename and/or show/hide for customers
 export async function PATCH(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const id = Number(body.id);
+  return withApiHandler("admin.gallery.categories.update", async (req, { requestId, log }) => {
+    assertAllowedOrigin(req.headers);
+    const admin = await requireAdmin(req);
 
+    const body = (await readJsonBody(req, MAX_BODY_BYTES)) as Record<string, unknown>;
+    const id = Number(body?.id);
     if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json({ error: "Valid category ID is required" }, { status: 400 });
+      throw validationError({ id: "Valid category ID is required." });
     }
 
     const data: { name?: string; isVisible?: boolean } = {};
-
     if (body.name !== undefined) {
-      const name = String(body.name).trim();
+      const name = String(body.name).trim().slice(0, 100);
       if (!name) {
-        return NextResponse.json({ error: "Category name cannot be empty" }, { status: 400 });
+        throw validationError({ name: "Category name cannot be empty." });
       }
       data.name = name;
     }
 
     if (body.isVisible !== undefined) {
       if (typeof body.isVisible !== "boolean") {
-        return NextResponse.json({ error: "isVisible must be true or false" }, { status: 400 });
+        throw validationError({ isVisible: "isVisible must be true or false." });
       }
       data.isVisible = body.isVisible;
     }
 
     if (Object.keys(data).length === 0) {
-      return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+      throw validationError({ _: "Nothing to update." });
     }
 
     const existing = await prisma.adminGalleryCategory.findUnique({ where: { id } });
     if (!existing) {
-      return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      throw notFound("Category not found.");
     }
 
     const renaming = data.name !== undefined && data.name !== existing.name;
 
-    // Rename the category and its images together so no image is orphaned.
-    const [, category] = await prisma.$transaction([
-      prisma.gallery.updateMany({
-        where: { category: existing.name },
-        data: renaming ? { category: data.name! } : { category: existing.name },
-      }),
-      prisma.adminGalleryCategory.update({
-        where: { id },
-        data,
-        select: { id: true, name: true, isVisible: true },
-      }),
-    ]);
-
-    return NextResponse.json(category);
-  } catch (error) {
-    console.error("Category update error:", error);
-
-    if (isUniqueError(error)) {
-      return NextResponse.json({ error: "This category name already exists" }, { status: 409 });
+    try {
+      const [, category] = await prisma.$transaction([
+        prisma.gallery.updateMany({
+          where: { category: existing.name },
+          data: renaming ? { category: data.name! } : { category: existing.name },
+        }),
+        prisma.adminGalleryCategory.update({
+          where: { id },
+          data,
+          select: { id: true, name: true, isVisible: true },
+        }),
+      ]);
+      log.info("admin gallery category updated", { categoryId: id, adminId: admin.adminId });
+      return galleryJson(category, requestId);
+    } catch (error) {
+      if (isUniqueError(error)) {
+        throw conflict("This category name already exists.");
+      }
+      throw error;
     }
-    return NextResponse.json({ error: "Failed to update category" }, { status: 500 });
-  }
+  })(request);
 }
 
-// DELETE - removes the category (and therefore it vanishes for customers).
-// If images use it, the request is refused unless { deleteImages: true } is sent.
+// DELETE - removes the category
 export async function DELETE(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const id = Number(body.id);
-    const deleteImages = body.deleteImages === true;
+  return withApiHandler("admin.gallery.categories.delete", async (req, { requestId, log }) => {
+    assertAllowedOrigin(req.headers);
+    const admin = await requireAdmin(req);
+
+    const body = (await readJsonBody(req, MAX_BODY_BYTES)) as Record<string, unknown>;
+    const id = Number(body?.id);
+    const deleteImages = body?.deleteImages === true;
 
     if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json({ error: "Valid category ID is required" }, { status: 400 });
+      throw validationError({ id: "Valid category ID is required." });
     }
 
     const category = await prisma.adminGalleryCategory.findUnique({ where: { id } });
     if (!category) {
-      return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      throw notFound("Category not found.");
     }
 
     const imageCount = await prisma.gallery.count({ where: { category: category.name } });
-
     if (imageCount > 0 && !deleteImages) {
       return NextResponse.json(
         {
@@ -138,7 +162,7 @@ export async function DELETE(request: NextRequest) {
           imageCount,
           needsConfirm: true,
         },
-        { status: 409 }
+        { status: 409 },
       );
     }
 
@@ -147,9 +171,7 @@ export async function DELETE(request: NextRequest) {
       prisma.adminGalleryCategory.delete({ where: { id } }),
     ]);
 
-    return NextResponse.json({ success: true, message: "Category deleted successfully" });
-  } catch (error) {
-    console.error("Category delete error:", error);
-    return NextResponse.json({ error: "Failed to delete category" }, { status: 500 });
-  }
+    log.info("admin gallery category deleted", { categoryId: id, adminId: admin.adminId });
+    return galleryJson({ success: true, message: "Category deleted successfully" }, requestId);
+  })(request);
 }

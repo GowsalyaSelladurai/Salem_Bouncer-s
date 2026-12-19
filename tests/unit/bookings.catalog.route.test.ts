@@ -64,4 +64,28 @@ describe("GET /api/v1/bookings/catalog", () => {
     expect(res.status).toBe(422);
     expect(repo.getCatalog).not.toHaveBeenCalled();
   });
+
+  it("forwards servicesOnly and serviceSlugs to repository", async () => {
+    repo.getCatalog.mockResolvedValue({ services: [], staff: [], packages: [] });
+
+    const servicesRes = await catalogRoute(
+      new NextRequest("http://localhost/api/v1/bookings/catalog?servicesOnly=1"),
+    );
+    expect(servicesRes.status).toBe(200);
+    expect(repo.getCatalog).toHaveBeenCalledWith({ servicesOnly: true });
+
+    const filteredRes = await catalogRoute(
+      new NextRequest("http://localhost/api/v1/bookings/catalog?serviceSlugs=wedding-events,pso&mode=CONSULTANCY"),
+    );
+    expect(filteredRes.status).toBe(200);
+    expect(repo.getCatalog).toHaveBeenCalledWith({
+      serviceSlugs: ["wedding-events", "pso"],
+      mode: "CONSULTANCY",
+    });
+
+    const invalidModeRes = await catalogRoute(
+      new NextRequest("http://localhost/api/v1/bookings/catalog?mode=INVALID"),
+    );
+    expect(invalidModeRes.status).toBe(422);
+  });
 });

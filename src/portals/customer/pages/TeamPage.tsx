@@ -2,9 +2,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { SERVICES, STAFF } from "@/data/mock";
+import { fetchBookingCatalog, peekBookingCatalogCache } from "@/lib/api/booking-client";
+import type { PublicServiceItem, PublicStaffItem } from "@/types/booking-api";
 import type { Staff } from "@/types";
 import Modal from "@/components/shared/Modal";
 import { inr } from "@/utils/format";
@@ -35,9 +36,81 @@ const INIT: F = {
   w: 40,
 };
 
+type TeamStaffItem = Staff & {
+  serviceSlugs: string[];
+};
+
+function toTeamStaffItem(s: PublicStaffItem): TeamStaffItem {
+  return {
+    id: s.id,
+    name: s.displayName,
+    image: s.photoUrl,
+    service:
+      s.services && s.services.length > 0
+        ? s.services.map((svc) => svc.name).join(", ")
+        : s.serviceCategory,
+    serviceSlugs: (s.services ?? []).map((svc) => svc.slug),
+    gender: s.gender,
+    height: s.heightCm,
+    weight: s.weightKg,
+    exp: s.experienceYears,
+    spec: s.specialization,
+    lang: s.languages,
+    loc: s.location,
+    price: s.consultancyPriceInr ?? 0,
+    model: "Consultancy",
+    active: true,
+  };
+}
+
 export default function Team() {
   const [f, setF] = useState<F>(INIT);
-  const [sel, setSel] = useState<Staff | null>(null);
+  const [sel, setSel] = useState<TeamStaffItem | null>(null);
+  const [services, setServices] = useState<PublicServiceItem[]>([]);
+  const [staffList, setStaffList] = useState<TeamStaffItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTeam = useCallback(async (signal?: AbortSignal) => {
+    const cached = peekBookingCatalogCache();
+    if (cached) {
+      setServices(cached.data.services);
+      setStaffList(cached.data.staff.map(toTeamStaffItem));
+      setError(null);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
+    try {
+      const catalog = await fetchBookingCatalog(signal, undefined, {
+        forceRefresh: Boolean(cached?.isStale),
+      });
+      if (signal?.aborted) return;
+      setServices(catalog.services);
+      setStaffList(catalog.staff.map(toTeamStaffItem));
+      setError(null);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (!cached) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load team profiles. Please try again.",
+        );
+      }
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTeam(controller.signal);
+    return () => controller.abort();
+  }, [loadTeam]);
 
   const set = <K extends keyof F>(k: K, v: F[K]) => {
     setF((previous) => ({
@@ -46,13 +119,16 @@ export default function Team() {
     }));
   };
 
-  const list = STAFF.filter(
-    (s) =>
-      (!f.service || s.service === f.service) &&
-      (!f.gender || s.gender === f.gender) &&
-      s.height >= f.h &&
-      s.weight !== null &&
-      s.weight >= f.w
+  const list = useMemo(
+    () =>
+      staffList.filter(
+        (s) =>
+          (!f.service || s.serviceSlugs.includes(f.service)) &&
+          (!f.gender || s.gender === f.gender) &&
+          s.height >= f.h &&
+          (s.weight === null ? f.w === INIT.w : s.weight >= f.w),
+      ),
+    [staffList, f],
   );
 
   return (
@@ -112,8 +188,8 @@ export default function Team() {
                 >
                   <option value="">All Services</option>
 
-                  {SERVICES.map((s) => (
-                    <option key={s.slug} value={s.name}>
+                  {services.map((s) => (
+                    <option key={s.id} value={s.slug}>
                       {s.name}
                     </option>
                   ))}
@@ -222,34 +298,58 @@ export default function Team() {
 
               <SmokeCursor />
 
-              <div className="relative z-4 grid grid-cols-2 gap-4 md:grid-cols xl:grid-cols-4">
-                {list.map((s) => (
-                  <TeamStaffCard
-                    key={s.id}
-                    s={s}
-                    onView={setSel}
-                  />
-                ))}
-              </div>
-
-              {/* EMPTY STATE */}
-              {!list.length && (
+              {loading ? (
+                <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+                  <p className="text-sm font-semibold text-[#292929]">
+                    Loading security professionals…
+                  </p>
+                </div>
+              ) : error ? (
                 <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
                   <h3 className="text-xl font-bold text-[#111111]">
-                    No Profiles Found
+                    Unable to Load Team
                   </h3>
-
-                  <p className="mt-2 text-sm text-[#292929]/70">
-                    No matching team members. Try relaxing the filters.
-                  </p>
-
+                  <p className="mt-2 text-sm text-[#292929]/75">{error}</p>
                   <button
-                    className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111]"
-                    onClick={() => setF(INIT)}
+                    type="button"
+                    className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111] transition hover:bg-[#B8860B]"
+                    onClick={() => void loadTeam()}
                   >
-                    Clear Filters
+                    Retry
                   </button>
                 </div>
+              ) : (
+                <>
+                  <div className="relative z-4 grid grid-cols-2 gap-4 md:grid-cols xl:grid-cols-4">
+                    {list.map((s) => (
+                      <TeamStaffCard
+                        key={s.id}
+                        s={s}
+                        onView={(member) => setSel(member as TeamStaffItem)}
+                      />
+                    ))}
+                  </div>
+
+                  {/* EMPTY STATE */}
+                  {!list.length && (
+                    <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+                      <h3 className="text-xl font-bold text-[#111111]">
+                        No Profiles Found
+                      </h3>
+
+                      <p className="mt-2 text-sm text-[#292929]/70">
+                        No matching team members. Try relaxing the filters.
+                      </p>
+
+                      <button
+                        className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111]"
+                        onClick={() => setF(INIT)}
+                      >
+                        Clear Filters
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -263,6 +363,15 @@ export default function Team() {
         >
           {sel && (
             <>
+              {sel.image && (
+                <div className="mb-3 overflow-hidden rounded-xl border border-[#B8860B]/30 bg-[#111111]">
+                  <img
+                    src={sel.image}
+                    alt={sel.name}
+                    className="h-52 w-full object-cover object-top"
+                  />
+                </div>
+              )}
               <p className="text-stone-500">
                 {sel.service} · {sel.model}
               </p>
@@ -272,12 +381,12 @@ export default function Team() {
                   [
                     ["Gender", sel.gender],
                     ["Height", `${sel.height} cm`],
-                    ["Weight", `${sel.weight} kg`],
+                    ["Weight", sel.weight !== null ? `${sel.weight} kg` : "—"],
                     ["Experience", `${sel.exp} years`],
-                    ["Specialization", sel.spec],
-                    ["Languages", sel.lang],
-                    ["Location", sel.loc],
-                    ["Price", `${inr(sel.price)} / event`],
+                    ["Specialization", sel.spec ?? "—"],
+                    ["Languages", sel.lang ?? "—"],
+                    ["Location", sel.loc ?? "—"],
+                    ["Price", sel.price > 0 ? `${inr(sel.price)} / event` : "Quote on request"],
                   ] as string[][]
                 ).map(([k, v]) => (
                   <div
@@ -296,7 +405,7 @@ export default function Team() {
               </div>
 
               <Link
-                href={`/customer/booking?staff=${encodeURIComponent(sel.name)}`}
+                href={`/customer/booking?staffIds=${encodeURIComponent(String(sel.id))}`}
                 className="btn block text-center"
               >
                 Book {sel.name}

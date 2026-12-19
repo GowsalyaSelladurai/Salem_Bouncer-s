@@ -292,4 +292,40 @@ describe("configureDemoData (controlled demo configuration)", () => {
       isActive: false,
     });
   });
+
+  it("activates previously configured demo staff that are active but have isAvailableForConsultancy=false, while skipping admin-edited ones", async () => {
+    const db = makeInMemoryDb({
+      previouslyConfiguredInactive: true,
+      activeCodes: ["DEMO-STAFF-01", "DEMO-STAFF-02", "DEMO-STAFF-03", "DEMO-STAFF-04"],
+    });
+    // Simulate an admin edit on DEMO-STAFF-02 even though it is active & unavailable for consultancy
+    db._stores.staffStore.get("DEMO-STAFF-02")!.consultancyPriceInr = 2500;
+
+    const report = await configureDemoData(db as never);
+    expect(report).toEqual({
+      staff: { created: 0, updated: 4, skipped: 1, failed: 0 },
+      packages: { created: 0, updated: 5, skipped: 0, failed: 0 },
+    });
+
+    for (const call of db._tx.staffProfile.update.mock.calls) {
+      expect(call[0].data).toEqual({
+        isAvailableForConsultancy: true,
+        isActive: true,
+      });
+    }
+
+    expect(db._stores.staffStore.get("DEMO-STAFF-01")).toMatchObject({
+      isActive: true,
+      isAvailableForConsultancy: true,
+    });
+    expect(db._stores.staffStore.get("DEMO-STAFF-02")).toMatchObject({
+      consultancyPriceInr: 2500,
+      isActive: true,
+      isAvailableForConsultancy: false,
+    });
+
+    // Re-running is idempotent: skips all 5 staff
+    const second = await configureDemoData(db as never);
+    expect(second.staff).toEqual({ created: 0, updated: 0, skipped: 5, failed: 0 });
+  });
 });

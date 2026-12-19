@@ -185,6 +185,26 @@ export function parseAvailabilityInterval(input: {
   };
 }
 
+export const BOOKING_BUFFER_MS = 60 * 60 * 1000;
+
 export function intervalsOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
   return aStart.getTime() < bEnd.getTime() && bStart.getTime() < aEnd.getTime();
+}
+
+/**
+ * Checks whether a requested interval [aStart, aEnd) conflicts with an existing booking interval
+ * [bStart, bEnd) expanded by a symmetric buffer (default 1 hour) before and after the existing booking.
+ * Boundary-touching intervals (ending exactly 1 hour before or starting exactly 1 hour after)
+ * are treated as conflicting.
+ */
+export function intervalsOverlapWithBuffer(
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+  bufferMs: number = BOOKING_BUFFER_MS,
+): boolean {
+  const bufferedStart = bStart.getTime() - bufferMs;
+  const bufferedEnd = bEnd.getTime() + bufferMs;
+  return aStart.getTime() <= bufferedEnd && bufferedStart <= aEnd.getTime();
 }

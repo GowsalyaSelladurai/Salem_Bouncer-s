@@ -1,9 +1,14 @@
 import { Prisma } from "@prisma/client";
+import { resolveStaffPhotoUrls } from "@/server/modules/staff/staff.repository";
+import { getPackagePhotoUrl } from "@/server/storage/packagePhotoStorage";
 import type { BookingModelValue, BookingStatusValue } from "@/lib/booking-constants";
 import {
+  BOOKING_BUFFER_MS,
+  IST_TIMEZONE,
   InvalidBookingIntervalError,
+  addCalendarDays,
   formatIstDateTime,
-  intervalsOverlap,
+  intervalsOverlapWithBuffer,
   parseBookingEventInterval,
   type ParsedBookingInterval,
 } from "@/lib/booking-interval";
@@ -172,8 +177,19 @@ function parseIntervalOrThrow(booking: {
   }
 }
 
-async function findUnavailableStaffIdsForInterval(
-  db: Pick<Prisma.TransactionClient, "staffUnavailability" | "bookingAssignment">,
+export const RESERVING_BOOKING_STATUSES = [
+  "PENDING",
+  "UNDER_REVIEW",
+  "QUOTATION_SHARED",
+  "CONFIRMED",
+  "STAFF_ASSIGNED",
+] as const;
+
+export async function findUnavailableStaffIdsForInterval(
+  db: Pick<
+    Prisma.TransactionClient,
+    "staffUnavailability" | "bookingAssignment" | "bookingStaffSelection"
+  >,
   staffIds: string[],
   interval: ParsedBookingInterval,
   excludeBookingId?: string,
@@ -181,7 +197,14 @@ async function findUnavailableStaffIdsForInterval(
   const conflicts = new Map<string, string>();
   if (staffIds.length === 0) return conflicts;
 
-  const [unavailabilities, activeAssignments] = await Promise.all([
+  const bufferedWindowStart = new Date(interval.startAt.getTime() - BOOKING_BUFFER_MS);
+  const bufferedWindowEnd = new Date(interval.endAt.getTime() + BOOKING_BUFFER_MS);
+  const toIstDateIso = (date: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: IST_TIMEZONE }).format(date);
+  const windowStartDate = new Date(`${addCalendarDays(toIstDateIso(bufferedWindowStart), -1)}T00:00:00.000Z`);
+  const windowEndDate = new Date(`${addCalendarDays(toIstDateIso(bufferedWindowEnd), 1)}T00:00:00.000Z`);
+
+  const [unavailabilities, activeAssignments, staffSelections] = await Promise.all([
     db.staffUnavailability.findMany({
       where: {
         staffProfileId: { in: staffIds },
@@ -197,13 +220,49 @@ async function findUnavailableStaffIdsForInterval(
         status: "ACTIVE",
         ...(excludeBookingId ? { bookingId: { not: excludeBookingId } } : {}),
         booking: { status: { in: ["CONFIRMED", "STAFF_ASSIGNED"] } },
+        OR: [
+          {
+            eventStartAt: { lte: bufferedWindowEnd },
+            eventEndAt: { gte: bufferedWindowStart },
+          },
+          { eventStartAt: null },
+          { eventEndAt: null },
+        ],
       },
       select: {
         staffProfileId: true,
+        bookingId: true,
         eventStartAt: true,
         eventEndAt: true,
         booking: {
           select: {
+            referenceNumber: true,
+            eventDate: true,
+            endDate: true,
+            startTime: true,
+            durationLabel: true,
+          },
+        },
+      },
+    }),
+    db.bookingStaffSelection.findMany({
+      where: {
+        staffProfileId: { in: staffIds },
+        ...(excludeBookingId ? { bookingId: { not: excludeBookingId } } : {}),
+        booking: {
+          status: { in: [...RESERVING_BOOKING_STATUSES] },
+          eventDate: { lte: windowEndDate },
+          OR: [
+            { endDate: { gte: windowStartDate } },
+            { endDate: null, eventDate: { gte: windowStartDate } },
+          ],
+        },
+      },
+      select: {
+        staffProfileId: true,
+        booking: {
+          select: {
+            id: true,
             referenceNumber: true,
             eventDate: true,
             endDate: true,
@@ -224,16 +283,48 @@ async function findUnavailableStaffIdsForInterval(
     }
   }
 
+  const seenBookingByStaff = new Set<string>();
+
   for (const other of activeAssignments) {
     if (conflicts.has(other.staffProfileId)) continue;
+    seenBookingByStaff.add(`${other.staffProfileId}:${other.bookingId}`);
     const otherInterval =
       other.eventStartAt && other.eventEndAt
         ? { startAt: other.eventStartAt, endAt: other.eventEndAt }
         : parseBookingEventInterval(other.booking);
-    if (intervalsOverlap(interval.startAt, interval.endAt, otherInterval.startAt, otherInterval.endAt)) {
+    if (
+      intervalsOverlapWithBuffer(
+        interval.startAt,
+        interval.endAt,
+        otherInterval.startAt,
+        otherInterval.endAt,
+      )
+    ) {
       conflicts.set(
         other.staffProfileId,
         `Already assigned to ${other.booking.referenceNumber} (${formatIstDateTime(otherInterval.startAt)} – ${formatIstDateTime(otherInterval.endAt)}).`,
+      );
+    }
+  }
+
+  for (const sel of staffSelections) {
+    if (conflicts.has(sel.staffProfileId)) continue;
+    const dedupeKey = `${sel.staffProfileId}:${sel.booking.id}`;
+    if (seenBookingByStaff.has(dedupeKey)) continue;
+    seenBookingByStaff.add(dedupeKey);
+
+    const otherInterval = parseBookingEventInterval(sel.booking);
+    if (
+      intervalsOverlapWithBuffer(
+        interval.startAt,
+        interval.endAt,
+        otherInterval.startAt,
+        otherInterval.endAt,
+      )
+    ) {
+      conflicts.set(
+        sel.staffProfileId,
+        `Reserved for ${sel.booking.referenceNumber} (${formatIstDateTime(otherInterval.startAt)} – ${formatIstDateTime(otherInterval.endAt)}).`,
       );
     }
   }
@@ -243,12 +334,28 @@ async function findUnavailableStaffIdsForInterval(
 
 export const bookingRepository = {
   async getCatalog(filters: CatalogFilterQuery = {}) {
+    if (filters.servicesOnly) {
+      const services = await prisma.service.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: { id: true, slug: true, name: true, icon: true, description: true },
+      });
+      return { services, staff: [], packages: [] };
+    }
+
     const staffWhere: Prisma.StaffProfileWhereInput = {
       isActive: true,
       isAvailableForConsultancy: true,
     };
     if (filters.gender) staffWhere.gender = filters.gender;
     if (filters.service) staffWhere.serviceCategory = filters.service;
+    if (filters.serviceSlugs && filters.serviceSlugs.length > 0) {
+      staffWhere.services = {
+        some: {
+          service: { slug: { in: filters.serviceSlugs }, isActive: true },
+        },
+      };
+    }
     if (filters.minHeight !== undefined || filters.maxHeight !== undefined) {
       staffWhere.heightCm = {
         ...(filters.minHeight !== undefined ? { gte: filters.minHeight } : {}),
@@ -262,6 +369,15 @@ export const bookingRepository = {
       };
     }
 
+    const packageWhere: Prisma.ServicePackageWhereInput = { isActive: true };
+    if (filters.serviceSlugs && filters.serviceSlugs.length > 0) {
+      packageWhere.includedServices = {
+        some: {
+          service: { slug: { in: filters.serviceSlugs }, isActive: true },
+        },
+      };
+    }
+
     let requestedInterval: ParsedBookingInterval | null = null;
     if (filters.eventDate && filters.startTime && filters.duration) {
       requestedInterval = parseIntervalOrThrow({
@@ -272,69 +388,81 @@ export const bookingRepository = {
       });
     }
 
-    const [services, staff, packages] = await prisma.$transaction([
+    const includeStaff = !filters.mode || filters.mode === "CONSULTANCY";
+    const includePackages = !filters.mode || filters.mode === "PACKAGE";
+
+    const [services, staff, packages] = await Promise.all([
       prisma.service.findMany({
         where: { isActive: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         select: { id: true, slug: true, name: true, icon: true, description: true },
       }),
-      prisma.staffProfile.findMany({
-        where: staffWhere,
-        orderBy: [{ displayName: "asc" }],
-        // Explicitly select public-safe fields ONLY (never internalSalaryInr or commissionPercentOverride).
-        select: {
-          id: true,
-          code: true,
-          displayName: true,
-          photoUrl: true,
-          serviceCategory: true,
-          gender: true,
-          heightCm: true,
-          weightKg: true,
-          experienceYears: true,
-          specialization: true,
-          languages: true,
-          location: true,
-          description: true,
-          consultancyPriceInr: true,
-          services: {
+      includeStaff
+        ? prisma.staffProfile.findMany({
+            where: staffWhere,
+            orderBy: [{ displayName: "asc" }],
+            // Explicitly select public-safe fields ONLY (never internalSalaryInr or commissionPercentOverride).
             select: {
-              service: { select: { slug: true, name: true } },
-            },
-          },
-        },
-      }),
-      prisma.servicePackage.findMany({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          description: true,
-          priceInr: true,
-          includedStaffCount: true,
-          durationLabel: true,
-          conditions: true,
-          includedServices: {
-            select: {
-              service: { select: { slug: true, name: true } },
-            },
-          },
-          includedStaff: {
-            where: { staffProfile: { isActive: true } },
-            select: {
-              staffProfile: {
-                select: { id: true, displayName: true, serviceCategory: true },
+              id: true,
+              code: true,
+              displayName: true,
+              photoUrl: true,
+              photos: {
+                select: { id: true },
+                orderBy: { createdAt: "asc" as const },
+              },
+              serviceCategory: true,
+              gender: true,
+              heightCm: true,
+              weightKg: true,
+              experienceYears: true,
+              specialization: true,
+              languages: true,
+              location: true,
+              description: true,
+              consultancyPriceInr: true,
+              services: {
+                where: { service: { isActive: true } },
+                select: {
+                  service: { select: { slug: true, name: true } },
+                },
               },
             },
-          },
-        },
-      }),
+          })
+        : Promise.resolve([]),
+      includePackages
+        ? prisma.servicePackage.findMany({
+            where: packageWhere,
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              description: true,
+              priceInr: true,
+              includedStaffCount: true,
+              durationLabel: true,
+              conditions: true,
+              includedServices: {
+                select: {
+                  service: { select: { slug: true, name: true } },
+                },
+              },
+              includedStaff: {
+                where: { staffProfile: { isActive: true } },
+                select: {
+                  staffProfile: {
+                    select: { id: true, displayName: true, serviceCategory: true },
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     let availableStaff = staff;
-    if (requestedInterval && staff.length > 0) {
+    if (includeStaff && requestedInterval && staff.length > 0) {
       const conflicts = await findUnavailableStaffIdsForInterval(
         prisma,
         staff.map((st) => st.id),
@@ -343,29 +471,36 @@ export const bookingRepository = {
       availableStaff = staff.filter((st) => !conflicts.has(st.id));
     }
 
+    const packageImageUrls = await Promise.all(packages.map((pkg) => getPackagePhotoUrl(pkg.id)));
+
     return {
       services,
-      staff: availableStaff.map((st) => ({
-        id: st.id,
-        code: st.code,
-        displayName: st.displayName,
-        photoUrl: st.photoUrl,
-        serviceCategory: st.serviceCategory,
-        gender: st.gender,
-        heightCm: st.heightCm,
-        weightKg: st.weightKg,
-        experienceYears: st.experienceYears,
-        specialization: st.specialization,
-        languages: st.languages,
-        location: st.location,
-        description: st.description,
-        consultancyPriceInr: st.consultancyPriceInr,
-        services: st.services.map((link) => link.service),
-      })),
-      packages: packages.map((pkg) => ({
+      staff: availableStaff.map((st) => {
+        const { photoUrl, secondaryPhotoUrl } = resolveStaffPhotoUrls(st.photoUrl, st.photos);
+        return {
+          id: st.id,
+          code: st.code,
+          displayName: st.displayName,
+          photoUrl,
+          secondaryPhotoUrl,
+          serviceCategory: st.serviceCategory,
+          gender: st.gender,
+          heightCm: st.heightCm,
+          weightKg: st.weightKg,
+          experienceYears: st.experienceYears,
+          specialization: st.specialization,
+          languages: st.languages,
+          location: st.location,
+          description: st.description,
+          consultancyPriceInr: st.consultancyPriceInr,
+          services: st.services.map((link) => link.service),
+        };
+      }),
+      packages: packages.map((pkg, idx) => ({
         id: pkg.id,
         code: pkg.code,
         name: pkg.name,
+        imageUrl: packageImageUrls[idx] ?? null,
         description: pkg.description,
         priceInr: pkg.priceInr,
         includedStaffCount: pkg.includedStaffCount,
@@ -403,9 +538,16 @@ export const bookingRepository = {
         // 2. Validate consultancy staff selections (if provided).
         let staffRows: { id: string; displayName: string; consultancyPriceInr: number | null }[] = [];
         if (record.bookingModel === "CONSULTANCY" && record.selectedStaffIds.length > 0) {
+          const sortedStaffIds = [...new Set(record.selectedStaffIds)].sort();
+          await tx.$queryRaw(
+            Prisma.sql`SELECT "id" FROM "StaffProfile" WHERE "id" IN (${Prisma.join(
+              sortedStaffIds.map((id) => Prisma.sql`${id}::uuid`),
+            )}) ORDER BY "id" FOR UPDATE`,
+          );
+
           const matchedStaff = await tx.staffProfile.findMany({
             where: {
-              id: { in: record.selectedStaffIds },
+              id: { in: sortedStaffIds },
               isActive: true,
               isAvailableForConsultancy: true,
             },
@@ -419,7 +561,7 @@ export const bookingRepository = {
               },
             },
           });
-          if (matchedStaff.length !== record.selectedStaffIds.length) {
+          if (matchedStaff.length !== sortedStaffIds.length) {
             throw validationError({
               selectedStaffIds: "One or more selected staff members are invalid or unavailable.",
             });
@@ -440,7 +582,7 @@ export const bookingRepository = {
           });
           const conflicts = await findUnavailableStaffIdsForInterval(
             tx,
-            staffRows.map((s) => s.id),
+            sortedStaffIds,
             bookingInterval,
           );
           if (conflicts.size > 0) {
