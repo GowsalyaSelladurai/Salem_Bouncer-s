@@ -39,10 +39,14 @@ export default function HeroBanner() {
         muted
         loop
         playsInline
-        preload="metadata"
+        preload="auto"
         aria-hidden="true"
       >
-        <source src="/videos/bouncers.mp4" type="video/mp4" />
+        <source
+          src="/videos/bouncer-scroll.mp4"
+          type="video/mp4"
+        />
+        Your browser does not support HTML5 video.
       </video>
 
       {/* CINEMATIC OVERLAYS */}
@@ -72,7 +76,6 @@ export default function HeroBanner() {
           <span>PREMIUM SECURITY SERVICES</span>
         </div>
 
-        {/* LEFT-SIDE PARTICLE HEADLINE */}
         <h1 className="sb-heading">
           <span className="sb-particle-line">
             <ParticleText
@@ -124,7 +127,6 @@ export default function HeroBanner() {
           dedicated to protecting what matters most.
         </p>
 
-        {/* BUTTONS */}
         <div className="sb-buttons">
           <a href="#contact" className="sb-primary-btn">
             BOOK SECURITY <span>↗</span>
@@ -135,7 +137,6 @@ export default function HeroBanner() {
           </a>
         </div>
 
-        {/* TRUST INDICATORS */}
         <div className="sb-trust">
           <span>✦</span>
           STRENGTH
@@ -146,13 +147,11 @@ export default function HeroBanner() {
         </div>
       </div>
 
-      {/* SIDE BRANDING */}
       <div className="sb-side-label">
         SALEM BOUNCERS
         <span>EST. PROFESSIONAL SECURITY</span>
       </div>
 
-      {/* SCROLL INDICATOR */}
       <a href="#services" className="sb-scroll">
         <span>SCROLL TO EXPLORE</span>
         <div className="sb-scroll-line" />
@@ -180,8 +179,6 @@ export default function HeroBanner() {
           isolation: isolate;
         }
 
-        /* BACKGROUND VIDEO */
-
         .sb-background {
           position: absolute;
           inset: 0;
@@ -198,8 +195,6 @@ export default function HeroBanner() {
             backgroundDrift 18s ease-in-out infinite alternate;
           pointer-events: none;
         }
-
-        /* CINEMATIC OVERLAY */
 
         .sb-overlay {
           position: absolute;
@@ -222,8 +217,6 @@ export default function HeroBanner() {
           pointer-events: none;
         }
 
-        /* GOLD GLOW */
-
         .sb-gold-glow {
           position: absolute;
           z-index: 1;
@@ -239,8 +232,6 @@ export default function HeroBanner() {
           pointer-events: none;
           animation: glowPulse 5s ease-in-out infinite alternate;
         }
-
-        /* LIGHT STREAK */
 
         .sb-light-streak {
           position: absolute;
@@ -260,8 +251,6 @@ export default function HeroBanner() {
           transform: skewX(-18deg);
           animation: lightSweep 9s ease-in-out infinite;
         }
-
-        /* BACKGROUND PARTICLES */
 
         .sb-particles {
           position: absolute;
@@ -284,8 +273,6 @@ export default function HeroBanner() {
           animation: particleFloat 7s infinite ease-in-out;
         }
 
-        /* HERO CONTENT - LEFT CORNER */
-
         .sb-hero-content {
           width: 100%;
           max-width: 1450px;
@@ -299,8 +286,6 @@ export default function HeroBanner() {
           align-items: flex-start;
           text-align: left;
         }
-
-        /* EYEBROW */
 
         .sb-eyebrow {
           display: flex;
@@ -319,8 +304,6 @@ export default function HeroBanner() {
           height: 1px;
           background: #e6b325;
         }
-
-        /* PARTICLE HEADING - RESTRICTED WIDTH */
 
         .sb-heading {
           display: flex;
@@ -350,8 +333,6 @@ export default function HeroBanner() {
           padding: 0;
           text-align: left;
         }
-
-        /* PARTICLE CANVAS */
 
         :global(.sb-hero .particle-text.sb-particle-text) {
           position: relative;
@@ -386,8 +367,6 @@ export default function HeroBanner() {
           border: 0;
         }
 
-        /* UNDERLINE */
-
         .sb-heading-underline {
           width: 105px;
           height: 3px;
@@ -401,8 +380,6 @@ export default function HeroBanner() {
           box-shadow: 0 0 15px rgba(230, 179, 37, 0.5);
           animation: expandLine 1.2s 1.8s both;
         }
-
-        /* DESCRIPTION */
 
         .sb-description {
           color: #faf9f6;
@@ -423,8 +400,6 @@ export default function HeroBanner() {
           text-align: left;
           animation: slideUp 1s 2.1s both;
         }
-
-        /* BUTTONS */
 
         .sb-buttons {
           display: flex;
@@ -512,8 +487,6 @@ export default function HeroBanner() {
           transform: translateX(5px);
         }
 
-        /* TRUST INDICATORS */
-
         .sb-trust {
           display: flex;
           align-items: center;
@@ -538,8 +511,6 @@ export default function HeroBanner() {
           background: #b8860b;
         }
 
-        /* SIDE BRANDING */
-
         .sb-side-label {
           position: absolute;
           right: 30px;
@@ -558,8 +529,6 @@ export default function HeroBanner() {
           color: #d6d6d6;
           font-size: 8px;
         }
-
-        /* SCROLL INDICATOR */
 
         .sb-scroll {
           position: absolute;
@@ -584,8 +553,6 @@ export default function HeroBanner() {
           transform-origin: top;
           animation: scrollLine 1.6s infinite;
         }
-
-        /* ANIMATIONS */
 
         @keyframes slideUp {
           from {
@@ -682,8 +649,6 @@ export default function HeroBanner() {
           }
         }
 
-        /* TABLET */
-
         @media (max-width: 768px) {
           .sb-hero {
             min-height: 720px;
@@ -752,8 +717,6 @@ export default function HeroBanner() {
           }
         }
 
-        /* SMALL MOBILE */
-
         @media (max-width: 480px) {
           .sb-hero {
             min-height: 690px;
@@ -808,8 +771,6 @@ export default function HeroBanner() {
           }
         }
 
-        /* EXTRA SMALL SCREENS */
-
         @media (max-width: 360px) {
           .sb-heading {
             font-size: 27px;
@@ -830,8 +791,6 @@ export default function HeroBanner() {
             font-size: 7px;
           }
         }
-
-        /* ACCESSIBILITY */
 
         @media (prefers-reduced-motion: reduce) {
           .sb-hero *,

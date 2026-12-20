@@ -4,17 +4,25 @@
 import Image from "next/image";
 import Dropdown from "@/components/shared/Dropdown";
 
-export default function Topbar() {
+interface TopbarProps {
+  onMenuToggle: () => void;
+}
+
+export default function Topbar({ onMenuToggle }: TopbarProps) {
   return (
-    <header className="relative z-40 flex min-h-[82px] items-center justify-between overflow-visible border-b border-[#D4A017]/25 bg-[#090909] px-4 py-3 shadow-[0_8px_35px_rgba(0,0,0,0.35)] md:px-8">
+    <header className="relative z-40 flex min-h-[82px] items-center justify-between overflow-visible border-b border-[#E9A12A]/30 bg-[#75602F] px-4 py-3 shadow-[0_8px_35px_rgba(0,0,0,0.25)]">
 
-      {/* GOLD BACKGROUND GLOW */}
-      <div className="pointer-events-none absolute left-1/4 top-0 h-full w-64 bg-[#D4A017]/[0.06] blur-[70px]" />
+      {/* Background glow */}
+      <div className="pointer-events-none absolute left-1/4 top-0 h-full w-64 bg-[#F3C66D]/[0.08] blur-[70px]" />
 
-      {/* LEFT BRANDING */}
-      <div className="relative flex items-center gap-3">
-
-        {/* SALEM BOUNCERS LOGO */}
+      {/* CLICKABLE HEADER LOGO */}
+      <button
+        type="button"
+        onClick={onMenuToggle}
+        aria-label="Open or close admin sidebar"
+        title="Open / Close Menu"
+        className="relative flex items-center gap-3 rounded-xl text-left transition-all duration-300 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3C66D]"
+      >
         <div className="relative flex h-[58px] w-[58px] shrink-0 items-center justify-center">
           <Image
             src="/videos/images/salem-bouncers-logo.png"
@@ -22,31 +30,30 @@ export default function Topbar() {
             width={200}
             height={200}
             priority
-            className="h-full w-full scale-[1.8]  object-contain drop-shadow-[0_0_12px_rgba(212,160,23,0.35)]"
+            className="h-full w-full scale-[1.8] object-contain drop-shadow-[0_0_12px_rgba(243,198,109,0.35)]"
           />
         </div>
 
-        {/* BRAND NAME */}
         <div>
           <h1 className="text-sm font-extrabold uppercase tracking-[2px] text-white md:text-base">
-            Salem <span className="text-[#E6B325]">Bouncers</span>
+            Salem <span className="text-[#F3C66D]">Bouncers</span>
           </h1>
 
           <div className="mt-1 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E6B325] shadow-[0_0_8px_#E6B325]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E9A12A] shadow-[0_0_8px_#E9A12A]" />
 
-            <p className="text-[9px] font-semibold uppercase tracking-[2.5px] text-white/40">
+            <p className="text-[9px] font-semibold uppercase tracking-[2.5px] text-white/70">
               Admin Control Center
             </p>
           </div>
         </div>
-      </div>
+      </button>
 
-      {/* RIGHT ACTIONS */}
+      {/* RIGHT SIDE ACTIONS */}
       <div className="relative flex items-center gap-2 md:gap-4">
 
         {/* NOTIFICATIONS */}
-        <div className="relative rounded-xl border border-[#D4A017]/25 bg-white/[0.04] p-1 transition-all duration-300 hover:border-[#D4A017]/60 hover:bg-[#D4A017]/10">
+        <div className="relative rounded-xl border border-[#F3C66D]/40 bg-[#263B3C]/20 p-1 transition-all duration-300 hover:border-[#F3C66D] hover:bg-[#263B3C]/30">
           <Dropdown
             label="🔔 3"
             items={[
@@ -67,9 +74,9 @@ export default function Topbar() {
         </div>
 
         {/* ADMIN PROFILE */}
-        <div className="flex items-center gap-2 rounded-xl border border-[#D4A017]/25 bg-gradient-to-r from-[#D4A017]/10 to-transparent p-1 transition-all duration-300 hover:border-[#D4A017]/60">
+        <div className="flex items-center gap-2 rounded-xl border border-[#F3C66D]/40 bg-[#263B3C]/20 p-1 transition-all duration-300 hover:border-[#F3C66D]">
 
-          <div className="hidden h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#E6B325] to-[#8B6508] text-lg font-bold text-black shadow-[0_0_15px_rgba(212,160,23,0.2)] sm:flex">
+          <div className="hidden h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#F3C66D] to-[#E9A12A] text-lg font-bold text-[#252525] shadow-[0_0_15px_rgba(243,198,109,0.2)] sm:flex">
             A
           </div>
 
@@ -93,8 +100,8 @@ export default function Topbar() {
         </div>
       </div>
 
-      {/* BOTTOM GOLD LINE */}
-      <div className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-transparent via-[#D4A017]/60 to-transparent" />
+      {/* Bottom gold highlight */}
+      <div className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-transparent via-[#F3C66D]/80 to-transparent" />
     </header>
   );
 }

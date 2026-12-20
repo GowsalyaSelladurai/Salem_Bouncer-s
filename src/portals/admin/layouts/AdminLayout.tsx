@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -9,36 +10,51 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const toggleSidebar = () => {
     setSidebarOpen((previous) => !previous);
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#E5E5E5]">
-      {/* SIDEBAR - BLACK */}
+    <div className="fixed inset-0 z-0 h-dvh w-full overflow-hidden bg-[#E5E5E5]">
+
+      {/* HEADER */}
+      <div className="relative z-[120] h-[82px]">
+        <Topbar onMenuToggle={toggleSidebar} />
+      </div>
+
+      {/* SIDEBAR */}
       <Sidebar
         open={sidebarOpen}
         onToggle={toggleSidebar}
       />
 
-      {/* ADMIN DASHBOARD */}
-      <div
-        className={`min-h-screen min-w-0 bg-[#E5E5E5] transition-all duration-500 ease-in-out ${
-          sidebarOpen
-            ? "md:ml-[310px] md:w-[calc(100%-310px)]"
-            : "ml-0 w-full"
-        }`}
+      {/* DASHBOARD - ADJUSTS WITH SIDEBAR */}
+      <main
+        id="admin-dashboard-scroll"
+        data-lenis-prevent
+        className={`
+          absolute bottom-0 right-0 z-0
+          min-h-0 overflow-x-hidden overflow-y-auto
+          bg-[#E5E5E5]
+          p-4 sm:p-6 md:p-8
+          transition-[left] duration-500 ease-in-out
+          ${
+            sidebarOpen
+              ? "left-0 lg:left-72"
+              : "left-0 lg:left-20"
+          }
+        `}
+        style={{
+          top: "82px",
+          scrollbarWidth: "thin",
+          scrollbarColor: "#C99700 #E5E5E5",
+          WebkitOverflowScrolling: "touch",
+        }}
       >
-        {/* TOPBAR - BLACK */}
-        <Topbar />
-
-        {/* MAIN CONTENT - GREY */}
-        <main className="min-h-screen bg-[#E5E5E5] p-4 pt-20 sm:p-6 sm:pt-20 md:p-8 md:pt-8">
-          {children}
-        </main>
-      </div>
+        {children}
+      </main>
     </div>
   );
 }

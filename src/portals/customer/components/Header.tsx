@@ -19,43 +19,41 @@ const LINKS = [
 ];
 
 const PHONE_NUMBER = "91YOURNUMBER";
-const DISPLAY_PHONE = "+91 YOUR NUMBER";
 
 export default function Header() {
   const p = usePathname();
   const [o, setO] = useState(false);
 
   return (
-    <header className="sticky top-0 z-30 bg-ink-soft text-white shadow-lg">
-      <div className="mx-auto flex h-24 max-w-7xl items-center justify-between px-4">
+    <header className="sticky top-0 z-50 bg-[#75602F] text-white shadow-lg">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4">
 
-        {/* Salem Bouncers Logo */}
+        {/* SALEM BOUNCERS LOGO - SAME SIZE AS ADMIN TOPBAR */}
         <Link
           href="/customer"
           onClick={() => setO(false)}
-          className="flex shrink-0 items-center gap-3"
+          className="relative z-10 flex shrink-0 items-center gap-3"
         >
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.4)]">
+          <div className="relative flex h-[58px] w-[58px] shrink-0 items-center justify-center">
             <Image
               src="/videos/images/salem-bouncers-logo.png"
               alt="Salem Bouncers Logo"
-              fill
+              width={200}
+              height={200}
               priority
-              sizes="80px"
-              quality={100}
-              className="object-cover"
+              className="h-full w-full scale-[1.8] object-contain drop-shadow-[0_0_12px_rgba(212,160,23,0.35)]"
             />
           </div>
 
-          <span className="font-display text-lg font-bold uppercase tracking-wider sm:text-xl">
-            Salem <span className="text-brand">Bouncers</span>
+          <span className="font-display text-lg font-bold uppercase tracking-wider text-white sm:text-xl">
+            Salem <span className="text-[#F3C66D]">Bouncers</span>
           </span>
         </Link>
 
-        {/* Mobile Menu */}
+        {/* MOBILE MENU BUTTON */}
         <button
           type="button"
-          className="rounded border border-stone-500 px-3 py-2 text-xl transition hover:border-amber-400 lg:hidden"
+          className="rounded-lg border border-[#E9A12A]/60 bg-[#263B3C]/20 px-3 py-2 text-xl text-white transition hover:bg-[#E9A12A] hover:text-[#252525] lg:hidden"
           onClick={() => setO(!o)}
           aria-label="Toggle navigation menu"
           aria-expanded={o}
@@ -63,34 +61,35 @@ export default function Header() {
           {o ? "✕" : "☰"}
         </button>
 
-        {/* Navigation */}
+        {/* NAVIGATION */}
         <nav
           className={`${
             o ? "flex" : "hidden"
-          } absolute left-0 right-0 top-24 flex-col gap-1 border-t border-white/10 bg-ink-soft p-3 lg:static lg:flex lg:flex-row lg:items-center lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0`}
+          } absolute left-0 right-0 top-20 flex-col gap-1 border-t border-[#E9A12A]/30 bg-[#75602F] p-3 shadow-xl lg:static lg:flex lg:flex-row lg:items-center lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}
         >
           {LINKS.map(([h, t]) => (
             <Link
               key={h}
               href={h}
               onClick={() => setO(false)}
-              className={`rounded px-3 py-2 text-sm transition-colors hover:text-brand ${
-                p === h ? "text-brand" : "text-stone-300"
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-300 hover:bg-[#E9A12A]/20 hover:text-[#FFE1A0] ${
+                p === h
+                  ? "bg-[#E9A12A] text-[#252525] shadow-md"
+                  : "text-white/90"
               }`}
             >
               {t}
             </Link>
           ))}
 
-          {/* WhatsApp and Phone */}
+          {/* WHATSAPP AND PHONE */}
           <div className="mt-2 flex items-center gap-2 lg:ml-3 lg:mt-0">
-
             <a
               href={`https://wa.me/${PHONE_NUMBER}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Chat with Salem Bouncers on WhatsApp"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-green-500/60 text-green-400 transition hover:bg-green-500 hover:text-white hover:shadow-[0_0_15px_rgba(34,197,94,0.5)]"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-green-400/70 bg-[#263B3C]/20 text-green-300 transition hover:bg-green-500 hover:text-white"
             >
               <FaWhatsapp size={23} />
             </a>
@@ -98,17 +97,17 @@ export default function Header() {
             <a
               href={`tel:+${PHONE_NUMBER}`}
               aria-label="Call Salem Bouncers"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-amber-400/60 text-amber-400 transition hover:bg-amber-400 hover:text-black hover:shadow-[0_0_15px_rgba(245,158,11,0.5)]"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E9A12A] bg-[#263B3C]/20 text-[#FFE1A0] transition hover:bg-[#E9A12A] hover:text-[#252525]"
             >
               <FiPhone size={20} />
             </a>
           </div>
 
-          {/* Book Now */}
+          {/* BOOK NOW */}
           <Link
             href="/customer/booking"
             onClick={() => setO(false)}
-            className="btn btn-sm mt-2 lg:ml-2 lg:mt-0"
+            className="mt-2 flex items-center justify-center rounded-lg border border-[#F3C66D] bg-[#E9A12A] px-5 py-2 text-sm font-bold text-[#252525] shadow-md transition-all duration-300 hover:bg-[#F3C66D] lg:ml-2 lg:mt-0"
           >
             Book Now
           </Link>

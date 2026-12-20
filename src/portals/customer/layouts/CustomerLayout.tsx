@@ -2,7 +2,7 @@
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import FloatingContact from "../components/FloatingContact";
-import ProtectiveHandCursor from "@/components/ProtectiveHandCursor";
+import EliteInsigniaCursor from "@/components/EliteInsigniaCursor";
 
 export default function CustomerLayout({
   children,
@@ -11,7 +11,7 @@ export default function CustomerLayout({
 }) {
   return (
     <>
-      <ProtectiveHandCursor />
+      <EliteInsigniaCursor />
       <Header />
       <main>{children}</main>
       <Footer />
