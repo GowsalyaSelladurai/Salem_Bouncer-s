@@ -28,11 +28,6 @@ const shortcuts = [
 
 /* =========================================================
    LUXURY 3D GOLDEN COMMAND MATRIX
-
-   1. Deep 3D perspective grid
-   2. Intelligent connection network
-   3. Golden laser sweeps and sparks
-   4. Holographic security radar
 ========================================================= */
 
 function HeroCommandGrid() {
@@ -226,14 +221,8 @@ function HeroCommandGrid() {
         }
 
         @keyframes horizon-glow {
-          0%, 100% {
-            opacity: .35;
-            filter: brightness(.8);
-          }
-          50% {
-            opacity: .95;
-            filter: brightness(1.6);
-          }
+          0%, 100% { opacity: .35; filter: brightness(.8); }
+          50% { opacity: .95; filter: brightness(1.6); }
         }
 
         @keyframes network-flow {
@@ -241,59 +230,27 @@ function HeroCommandGrid() {
         }
 
         @keyframes node-bright {
-          0%, 100% {
-            opacity: .35;
-            transform: scale(.7);
-          }
-          50% {
-            opacity: 1;
-            transform: scale(1.35);
-          }
+          0%, 100% { opacity: .35; transform: scale(.7); }
+          50% { opacity: 1; transform: scale(1.35); }
         }
 
         @keyframes node-ripple {
-          0% {
-            opacity: .8;
-            transform: scale(.5);
-          }
-          100% {
-            opacity: 0;
-            transform: scale(2.6);
-          }
+          0% { opacity: .8; transform: scale(.5); }
+          100% { opacity: 0; transform: scale(2.6); }
         }
 
         @keyframes laser-sweep {
-          0% {
-            top: 8%;
-            opacity: 0;
-          }
-          15% {
-            opacity: .85;
-          }
-          85% {
-            opacity: .7;
-          }
-          100% {
-            top: 95%;
-            opacity: 0;
-          }
+          0% { top: 8%; opacity: 0; }
+          15% { opacity: .85; }
+          85% { opacity: .7; }
+          100% { top: 95%; opacity: 0; }
         }
 
         @keyframes vertical-laser {
-          0% {
-            left: 30%;
-            opacity: 0;
-          }
-          20% {
-            opacity: .75;
-          }
-          80% {
-            opacity: .65;
-          }
-          100% {
-            left: 95%;
-            opacity: 0;
-          }
+          0% { left: 30%; opacity: 0; }
+          20% { opacity: .75; }
+          80% { opacity: .65; }
+          100% { left: 95%; opacity: 0; }
         }
 
         @keyframes radar-rotate {
@@ -301,14 +258,8 @@ function HeroCommandGrid() {
         }
 
         @keyframes spark-flash {
-          0%, 100% {
-            opacity: .1;
-            transform: scale(.5);
-          }
-          45% {
-            opacity: 1;
-            transform: scale(1.8);
-          }
+          0%, 100% { opacity: .1; transform: scale(.5); }
+          45% { opacity: 1; transform: scale(1.8); }
         }
 
         @media (max-width: 640px) {
@@ -339,15 +290,12 @@ function HeroCommandGrid() {
         }
       `}</style>
 
-      {/* Deep layered 3D gold atmosphere */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgba(255,184,0,0.16),transparent_48%),radial-gradient(ellipse_at_15%_90%,rgba(184,117,0,0.12),transparent_45%)]" />
 
-      {/* 1. Perspective grid layers */}
       <div className="matrix-floor-secondary" />
       <div className="matrix-floor" />
       <div className="matrix-horizon" />
 
-      {/* 2. Intelligent connection network */}
       <svg
         className="absolute inset-0 h-full w-full opacity-90"
         viewBox="0 0 100 100"
@@ -378,11 +326,9 @@ function HeroCommandGrid() {
         />
       ))}
 
-      {/* 3. Golden laser sweeps */}
       <div className="matrix-laser" />
       <div className="matrix-laser-vertical" />
 
-      {/* Golden intersection sparks */}
       {[
         { left: "24%", top: "32%", delay: "0s" },
         { left: "48%", top: "19%", delay: "1s" },
@@ -401,14 +347,12 @@ function HeroCommandGrid() {
         />
       ))}
 
-      {/* 4. Holographic security radar */}
       <div className="radar-ring">
         <div className="radar-sweep" />
         <div className="radar-crosshair" />
         <div className="radar-crosshair vertical" />
       </div>
 
-      {/* Fine digital overlay */}
       <div
         className="absolute inset-0 opacity-[0.13]"
         style={{
@@ -420,7 +364,6 @@ function HeroCommandGrid() {
         }}
       />
 
-      {/* Keep heading area dark and readable */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#101010]/95 via-[#101010]/55 to-[#101010]/15" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#101010]/75 via-transparent to-[#101010]/25" />
     </div>
@@ -461,7 +404,7 @@ function GlowCard({
 }
 
 /* =========================================================
-   EXISTING HERO SHIELD — UNCHANGED
+   HERO SHIELD
 ========================================================= */
 
 function HeroShield() {
@@ -589,7 +532,7 @@ export default function Dashboard() {
   const latestBookings = BOOKINGS.slice(0, 5);
 
   return (
-    <div className="relative min-h-screen space-y-7 overflow-hidden text-white">
+    <div className="relative w-full min-h-0 space-y-7 overflow-visible text-white">
       {/* AMBIENT BACKGROUND */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <motion.div
@@ -612,13 +555,10 @@ export default function Dashboard() {
         transition={{ duration: 0.85, ease: "easeOut" }}
         className="group relative isolate min-h-[390px] overflow-hidden rounded-[28px] border border-[#e6b325]/25 bg-[#101010] shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:min-h-[420px]"
       >
-        {/* LUXURY 3D GOLDEN COMMAND MATRIX */}
         <HeroCommandGrid />
 
-        {/* Existing soft gold atmosphere */}
         <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_15%_10%,rgba(230,179,37,0.12),transparent_42%),radial-gradient(ellipse_at_90%_80%,rgba(230,179,37,0.10),transparent_38%)]" />
 
-        {/* Existing shimmer */}
         <motion.div
           animate={{ x: ["-120%", "220%"] }}
           transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
@@ -627,7 +567,6 @@ export default function Dashboard() {
 
         <div className="absolute left-0 right-0 top-0 z-[3] h-px bg-gradient-to-r from-transparent via-[#ffe28a] to-transparent opacity-80" />
 
-        {/* EXISTING HERO CONTENT — PRESERVED */}
         <div className="relative z-10 grid min-h-[390px] items-center gap-5 px-6 py-8 sm:min-h-[420px] sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:px-12">
           <div className="relative z-20 max-w-2xl">
             <motion.div
@@ -749,16 +688,20 @@ export default function Dashboard() {
         <div className="absolute bottom-0 left-0 z-10 h-[2px] w-full bg-gradient-to-r from-transparent via-[#e6b325]/70 to-transparent" />
       </motion.section>
 
-      {/* BUSINESS OVERVIEW */}
+      {/* BUSINESS OVERVIEW - ORIGINAL HOLO EFFECT + CLEAR TEXT */}
       <section>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">Business Overview</h2>
-            <p className="mt-1 text-xs text-stone-500">Current dashboard figures</p>
+            <h2 className="text-xl font-extrabold tracking-wide text-[#171717]">
+              Business Overview
+            </h2>
+            <p className="mt-1 text-sm font-semibold text-[#555555]">
+              Current dashboard figures
+            </p>
           </div>
 
-          <span className="rounded-full border border-[#e6b325]/20 bg-[#e6b325]/5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#e6b325]">
-            Demo data
+          <span className="rounded-full border border-[#b8860b]/40 bg-[#fff4ce] px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-[#765000] shadow-sm">
+            Demo Data
           </span>
         </div>
 
@@ -766,40 +709,41 @@ export default function Dashboard() {
           {stats.map((stat, index) => (
             <motion.div
               key={stat.label}
-              initial={{ opacity: 0, y: 30, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              initial={{ opacity: 0, y: 25 }}
+              animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.09, duration: 0.5 }}
               className="h-full"
             >
-              <HoloCard className="h-full min-h-[190px]">
-                <div className="relative z-10 flex h-full min-h-[190px] flex-col justify-between p-5">
+              <HoloCard className="h-full min-h-[195px]">
+                <div className="relative z-10 flex h-full min-h-[195px] flex-col justify-between p-5">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-stone-300">
+                    <span className="text-sm font-extrabold leading-snug tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                       {stat.label}
                     </span>
 
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e6b325]/30 bg-[#e6b325]/15 text-xl text-[#ffe28a] shadow-[0_0_18px_rgba(230,179,37,0.12)]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E6B325]/50 bg-[#E6B325]/20 text-2xl font-black text-[#FFE08A] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
                       {stat.icon}
                     </span>
                   </div>
 
                   <div>
                     <motion.p
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.3 + index * 0.1 }}
-                      className="mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-4xl font-bold tracking-tight text-transparent"
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ delay: 0.25 + index * 0.1 }}
+                      className="mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
                     >
                       {stat.value}
                     </motion.p>
 
-                    <div className="mt-4 h-px bg-white/15" />
+                    <div className="my-4 h-px bg-gradient-to-r from-white/35 via-[#E6B325]/60 to-transparent" />
 
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-stone-300">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                         {stat.change}
                       </span>
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#ffe28a] shadow-[0_0_10px_#e6b325]" />
+
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#FFE08A] shadow-[0_0_10px_#E6B325]" />
                     </div>
                   </div>
                 </div>
@@ -828,7 +772,6 @@ export default function Dashboard() {
           <BookingParticleChart />
         </GlowCard>
 
-        {/* OPERATIONS */}
         <GlowCard className="p-5 sm:p-6">
           <div className="relative">
             <h2 className="text-lg font-semibold">Operations</h2>
@@ -876,7 +819,7 @@ export default function Dashboard() {
         </GlowCard>
       </section>
 
-      {/* LATEST REQUESTS - RICH GOLD GHOST FIBERS */}
+      {/* LATEST REQUESTS */}
       <motion.section
         initial={{ opacity: 0, y: 25 }}
         animate={{ opacity: 1, y: 0 }}

@@ -7,6 +7,7 @@ import {useApplications} from "@/context/ApplicationsContext";
 import FourSidePhotoUpload,{type PhotoFiles} from "@/portals/customer/components/FourSidePhotoUpload";
 import type {Application} from "@/types";
 import {PHOTO_SIDES} from "@/utils/applicationPhotos";
+import ApplicationImageSlider from "@/portals/customer/components/ApplicationImageSlider";
 import {ApiRequestError} from "@/lib/api/client";
 import {cn} from "@/utils/cn";
 
@@ -74,11 +75,14 @@ return(<div className="bg-[#FAF9F6]">
 <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-[#E6B325]/20"/>
 <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-8 h-48 w-48 rounded-full border border-[#E6B325]/30"/>
 <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-[#E6B325]/5 blur-2xl"/>
-<div className="relative mx-auto max-w-6xl px-4 py-10 sm:py-14">
+<div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:py-14 lg:grid-cols-2 lg:gap-12">
+<div className="min-w-0">
 <p className="inline-flex items-center gap-2 rounded-full border border-[#E6B325]/40 px-3 py-1 text-xs font-semibold text-[#E6B325]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#E6B325]"/>Careers at Salem Bouncers</p>
 <h1 className="mt-4 text-4xl text-[#FAF9F6] sm:text-5xl">Apply as a <span className="text-[#E6B325]">Bouncer</span></h1>
 <p className="mt-3 max-w-2xl leading-relaxed text-[#D6D6D6]">Join the Salem Bouncers team. Choose a category, fill in your details, add four photos and submit. Our team will review your application and contact you.</p>
-<ol className="mt-7 grid max-w-3xl grid-cols-2 gap-2.5 text-sm sm:grid-cols-4">{["Choose a category","Your details","Four-side photos","Submit"].map((t,i)=>(<li key={t} className="flex items-center gap-2.5 rounded-xl border border-[#292929] bg-[#292929]/60 px-3 py-2.5 text-[#FAF9F6]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#E6B325] font-display text-xs text-[#111111]">{i+1}</span><span className="leading-tight">{t}</span></li>))}</ol>
+<ol className="mt-7 grid max-w-3xl grid-cols-2 gap-2.5 text-sm sm:grid-cols-4 lg:grid-cols-2">{["Choose a category","Your details","Four-side photos","Submit"].map((t,i)=>(<li key={t} className="flex items-center gap-2.5 rounded-xl border border-[#292929] bg-[#292929]/60 px-3 py-2.5 text-[#FAF9F6]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#E6B325] font-display text-xs text-[#111111]">{i+1}</span><span className="leading-tight">{t}</span></li>))}</ol>
+</div>
+<ApplicationImageSlider/>
 </div>
 <div aria-hidden="true" className="h-1 bg-gradient-to-r from-[#B8860B] via-[#E6B325] to-[#B8860B]"/>
 </div>

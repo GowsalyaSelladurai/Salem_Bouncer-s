@@ -2,12 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { STAFF } from "@/data/mock";
 import StaffCard from "@/portals/customer/components/StaffCard";
@@ -15,7 +10,6 @@ import StaffCard from "@/portals/customer/components/StaffCard";
 import HeroBanner from "@/portals/customer/components/HeroBanner";
 import OurServices from "@/portals/customer/components/OurServices";
 import LogoIntro from "@/portals/customer/components/LogoIntro";
-import BouncerScrollScene from "@/portals/customer/components/BouncerScrollScene";
 
 import TestimonialsExperience from "@/portals/customer/components/TestimonialsExperience";
 import InstagramShowcase from "@/portals/customer/components/InstagramShowcase";
@@ -163,12 +157,8 @@ function ScrambledText({
   const [displayChars, setDisplayChars] = useState(text.split(""));
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const timers = useRef<
-    (ReturnType<typeof setTimeout> | null)[]
-  >([]);
-  const autoInterval = useRef<ReturnType<typeof setInterval> | null>(
-    null
-  );
+  const timers = useRef<(ReturnType<typeof setTimeout> | null)[]>([]);
+  const autoInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const hasPlayed = useRef(false);
 
   const characters = "!<>-_\\/[]{}—=+*^?#";
@@ -352,9 +342,7 @@ function ScatterText({
 }) {
   const [scattered, setScattered] = useState(false);
   const containerRef = useRef<HTMLSpanElement | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasPlayed = useRef(false);
 
   const scatter = () => {
@@ -888,157 +876,14 @@ export default function Home() {
     () => homeIntroPlayedInThisDocument
   );
 
-  const [scrollSceneReady, setScrollSceneReady] = useState(
-    () => homeIntroPlayedInThisDocument
-  );
-
-  const [scrollSceneFinished, setScrollSceneFinished] = useState(
-    () => homeIntroPlayedInThisDocument
-  );
-
   useEffect(() => {
     if (playIntroOnThisMount.current) {
       homeIntroPlayedInThisDocument = true;
     }
   }, []);
 
-  /*
-   * Cinematic-to-Hero handoff:
-   * Keep the document locked while the Hero Banner mounts and
-   * discard leftover wheel/touch/keyboard scroll input. Reset to
-   * the top over several frames, then restore normal page scrolling.
-   */
-  useLayoutEffect(() => {
-    if (!playIntroOnThisMount.current || !scrollSceneFinished) {
-      return;
-    }
-
-    const root = document.documentElement;
-    const body = document.body;
-
-    const previousRootOverflow = root.style.overflow;
-    const previousBodyOverflow = body.style.overflow;
-    const previousScrollBehavior = root.style.scrollBehavior;
-
-    let firstFrame = 0;
-    let secondFrame = 0;
-    let thirdFrame = 0;
-    let unlockTimer: number | null = null;
-
-    const resetToHero = () => {
-      root.scrollTop = 0;
-      body.scrollTop = 0;
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    };
-
-    const preventScrollInput = (event: Event) => {
-      event.preventDefault();
-    };
-
-    const preventScrollKeys = (event: KeyboardEvent) => {
-      const scrollKeys = [
-        " ",
-        "Spacebar",
-        "ArrowDown",
-        "ArrowUp",
-        "PageDown",
-        "PageUp",
-        "Home",
-        "End",
-      ];
-
-      if (scrollKeys.includes(event.key)) {
-        event.preventDefault();
-      }
-    };
-
-    // Stop Lenis as well as native browser scrolling. This prevents
-    // leftover cinematic momentum from carrying the page into Services.
-    window.dispatchEvent(
-      new CustomEvent<boolean>("salem:hero-transition", {
-        detail: true,
-      })
-    );
-
-    root.style.scrollBehavior = "auto";
-    root.style.overflow = "hidden";
-    body.style.overflow = "hidden";
-
-    window.addEventListener("wheel", preventScrollInput, {
-      passive: false,
-    });
-    window.addEventListener("touchmove", preventScrollInput, {
-      passive: false,
-    });
-    window.addEventListener("keydown", preventScrollKeys);
-
-    resetToHero();
-
-    firstFrame = requestAnimationFrame(() => {
-      resetToHero();
-
-      secondFrame = requestAnimationFrame(() => {
-        resetToHero();
-
-        thirdFrame = requestAnimationFrame(() => {
-          resetToHero();
-
-          // Keep the lock briefly after the Hero has mounted so
-          // the final cinematic scroll input cannot reach Services.
-          unlockTimer = window.setTimeout(() => {
-            // Set the final position before allowing Lenis to resume.
-            resetToHero();
-
-            root.style.overflow = previousRootOverflow;
-            body.style.overflow = previousBodyOverflow;
-            root.style.scrollBehavior = previousScrollBehavior;
-
-            window.removeEventListener("wheel", preventScrollInput);
-            window.removeEventListener("touchmove", preventScrollInput);
-            window.removeEventListener("keydown", preventScrollKeys);
-
-            window.dispatchEvent(
-              new CustomEvent<boolean>("salem:hero-transition", {
-                detail: false,
-              })
-            );
-
-            unlockTimer = null;
-          }, 900);
-        });
-      });
-    });
-
-    return () => {
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
-      cancelAnimationFrame(thirdFrame);
-      if (unlockTimer !== null) {
-        window.clearTimeout(unlockTimer);
-      }
-
-      root.style.overflow = previousRootOverflow;
-      body.style.overflow = previousBodyOverflow;
-      root.style.scrollBehavior = previousScrollBehavior;
-
-      window.removeEventListener("wheel", preventScrollInput);
-      window.removeEventListener("touchmove", preventScrollInput);
-      window.removeEventListener("keydown", preventScrollKeys);
-
-      // Never leave Lenis locked if this component unmounts mid-transition.
-      window.dispatchEvent(
-        new CustomEvent<boolean>("salem:hero-transition", {
-          detail: false,
-        })
-      );
-    };
-  }, [scrollSceneFinished]);
-
-  const handleLogoComplete = () => setLogoFinished(true);
-  const handleScrollSceneReady = () => setScrollSceneReady(true);
-
-  const handleScrollSceneComplete = () => {
-    setScrollSceneFinished(true);
+  const handleLogoComplete = () => {
+    setLogoFinished(true);
   };
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -1194,22 +1039,7 @@ export default function Home() {
         <LogoIntro onComplete={handleLogoComplete} />
       )}
 
-      {logoFinished && !scrollSceneFinished && (
-        <BouncerScrollScene
-          enabled={true}
-          onReady={handleScrollSceneReady}
-          onComplete={handleScrollSceneComplete}
-        />
-      )}
-
-      {logoFinished && !scrollSceneReady && !scrollSceneFinished && (
-        <div
-          className="fixed inset-0 z-[100001] bg-black"
-          aria-label="Loading cinematic introduction"
-        />
-      )}
-
-      {scrollSceneFinished && (
+      {logoFinished && (
         <>
           {/* HERO */}
           <main

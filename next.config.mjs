@@ -7,6 +7,7 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  devIndicators: false,
   outputFileTracingRoot: rootDir,
   // Keep native / server-only packages out of the bundle.
   serverExternalPackages: ["@prisma/client", "prisma", "nodemailer"],
