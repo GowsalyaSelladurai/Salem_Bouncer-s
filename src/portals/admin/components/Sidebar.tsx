@@ -9,6 +9,7 @@ import { useApplications } from "@/context/ApplicationsContext";
 const NAV = [
   { href: "/customer", title: "Customer Home page", icon: "⌂", external: true },
   { href: "dashboard", title: "Dashboard", icon: "◈" },
+  {href: "gallery", title: "Gallery", icon: "⚙" },
   { href: "bookings", title: "Bookings", icon: "▤" },
   { href: "enquiries", title: "Enquiries", icon: "✎" },
   { href: "staff", title: "Staff", icon: "♙" },

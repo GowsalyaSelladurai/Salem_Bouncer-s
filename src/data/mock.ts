@@ -53,7 +53,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English, Hindi",
     loc: "Salem",
     price: 4500,
-    model: "Consultancy",
+    model: "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=900&auto=format&fit=crop",
   },
   {
     id: 2,
@@ -68,7 +68,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English",
     loc: "Erode",
     price: 5500,
-    model: "Package",
+    model: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=900&auto=format&fit=crop",
   },
   {
     id: 3,
@@ -83,7 +83,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English",
     loc: "Salem",
     price: 3500,
-    model: "Package",
+    model: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop",
   },
   {
     id: 4,
@@ -98,7 +98,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English, Telugu",
     loc: "Salem",
     price: 2500,
-    model: "Package",
+    model: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=900&auto=format&fit=crop",
   },
   {
     id: 5,
@@ -113,7 +113,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English",
     loc: "Namakkal",
     price: 5000,
-    model: "Consultancy",
+    model: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=900&auto=format&fit=crop",
   },
   {
     id: 6,
@@ -128,7 +128,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, Kannada",
     loc: "Salem",
     price: 3800,
-    model: "Consultancy",
+    model: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=900&auto=format&fit=crop",
   },
   {
     id: 7,
@@ -143,7 +143,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English",
     loc: "Salem",
     price: 3000,
-    model: "Package",
+    model: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=900&auto=format&fit=crop",
   },
   {
     id: 8,
@@ -158,7 +158,7 @@ export const STAFF: Staff[] = [
     lang: "Tamil, English",
     loc: "Attur",
     price: 2200,
-    model: "Package",
+    model: "https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=900&auto=format&fit=crop",
   },
 ];
  

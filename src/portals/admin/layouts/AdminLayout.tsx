@@ -4,7 +4,7 @@ import { AdminAuthProvider } from "@/context/AdminAuthContext";
 import type { AdminUserProfile } from "@/lib/api/auth-client";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
-import EliteInsigniaCursor from "@/components/EliteInsigniaCursor";
+// import EliteInsigniaCursor from "@/components/EliteInsigniaCursor";
 
 export default function AdminLayout({
   children,
@@ -32,7 +32,7 @@ export default function AdminLayout({
         open={sidebarOpen}
         onToggle={toggleSidebar}
       />
-      <EliteInsigniaCursor />
+      {/* <EliteInsigniaCursor /> */}
 
           {/* MAIN CONTENT - GREY */}
           <main

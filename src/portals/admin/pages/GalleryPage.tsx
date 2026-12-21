@@ -16,6 +16,10 @@ import {
   Image as ImageIcon, LayoutGrid, Loader2, Pencil, Plus, Search, ShieldCheck,
   Sparkles, Trash2, Upload, Users, X,
 } from "lucide-react";
+import { DM_Sans, Space_Grotesk } from "next/font/google";
+
+const headingFont = Space_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const bodyFont = DM_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"] });
 
 type GalleryImage = { id: number; title: string; category: string; url: string; date: string };
 
@@ -66,7 +70,11 @@ const cardVariants = {
 
 /* Put your real bouncer photos here (files inside /public), e.g. ["/bouncers/1.jpg", "/bouncers/2.jpg", "/bouncers/3.jpg"].
    If this list is empty, the hero uses your Security / Team / Events gallery photos. */
-const HERO_PHOTOS: string[] = [];
+const HERO_PHOTOS: string[] = [
+  "/images/gallery/event-security.png",
+  "/images/gallery/personal-security.jpg",
+  "/images/gallery/welcome-staff.jpg",
+];
 
 const SERVICES = [
   { title: "Event Security", text: "Trained guards for concerts, weddings and public events.", cls: "sb-ico-a", icon: <ShieldCheck size={26} /> },
@@ -633,7 +641,7 @@ export default function GalleryPage() {
   };
 
   return (
-    <main className="gallery-page">
+    <main className={`${bodyFont.className} gallery-page`}>
       <style jsx global>{`
         :root {
           --gallery-yellow: #f4d64e;
@@ -671,7 +679,7 @@ export default function GalleryPage() {
         .gallery-page::before { width: 520px; height: 520px; left: -160px; top: 10%; background: rgba(244, 214, 78, .35); animation: auroraA 18s ease-in-out infinite; }
         .gallery-page::after { width: 460px; height: 460px; right: -140px; bottom: 5%; background: rgba(150, 155, 150, .28); animation: auroraB 22s ease-in-out infinite; }
 
-        .gallery-heading { font-family: var(--font-manrope), system-ui, sans-serif; }
+        .gallery-heading { font-family: ${headingFont.style.fontFamily}; }
 
         /* HERO */
         .gallery-hero {
@@ -770,7 +778,7 @@ export default function GalleryPage() {
         }
         .gallery-stat-number {
           position: relative; z-index: 1; display: block; margin-top: 10px;
-          font-family: var(--font-manrope), system-ui, sans-serif; font-size: 32px; font-weight: 600; letter-spacing: -0.02em;
+          font-family: ${headingFont.style.fontFamily}; font-size: 32px; font-weight: 700; letter-spacing: -1px;
         }
         .gallery-stat-number::after {
           content: ""; display: block; width: 40%; height: 3px; margin-top: 10px; border-radius: 3px;
@@ -907,7 +915,7 @@ export default function GalleryPage() {
         .gallery-card-bottom { display: flex; justify-content: flex-end; align-items: flex-end; gap: 10px; }
         .gallery-card-bottom-actions { width: 100%; }
         .gallery-card-info { min-width: 0; }
-        .gallery-card-number { display: block; margin-bottom: 6px; color: #f5df7b; font-family: var(--font-dm-sans), system-ui, sans-serif; font-size: 10px; font-weight: 500; letter-spacing: 1.2px; }
+        .gallery-card-number { display: block; margin-bottom: 6px; color: #f5df7b; font-family: ${headingFont.style.fontFamily}; font-size: 10px; font-weight: 700; letter-spacing: 2px; }
         .gallery-card-bottom h3 { margin: 0; color: white; font-size: 15px; font-weight: 800; line-height: 1.4; text-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
         .gallery-card-bottom p { margin: 5px 0 0; color: rgba(255, 255, 255, .76); font-size: 10px; }
         .gallery-card-delete {
@@ -1259,7 +1267,7 @@ export default function GalleryPage() {
                   transition={{ type: "spring", stiffness: 90, damping: 16 }}
                 >
                   <img src={photo.url} alt={photo.title} />
-                  <span>{photo.category}</span>
+                  <span>Salem Bouncers</span>
                 </motion.div>
               );
             })}

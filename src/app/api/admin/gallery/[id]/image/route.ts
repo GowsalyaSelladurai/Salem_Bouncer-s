@@ -1,27 +1,22 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/server/db/prisma";
-import { requireAdmin } from "@/server/auth/admin-guard";
-import { notFound, unsupportedMediaType, validationError } from "@/server/lib/errors";
-import { withApiHandler } from "@/server/lib/http";
-import { detectImageMimeFromBytes } from "@/server/modules/staff/staff.admin.schema";
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
 
+// Next.js 14 passes params as an object; Next.js 15+ passes a Promise.
+// Awaiting works with both versions.
 type RouteContext = {
-  params: Promise<{ id: string }>;
+  params: { id: string } | Promise<{ id: string }>;
 };
 
-// GET - Return verified JPEG/PNG/WebP image bytes stored in PostgreSQL with strict admin auth & CSP headers.
-export async function GET(request: NextRequest, { params }: RouteContext) {
-  return withApiHandler("admin.gallery.image", async (req, { requestId }) => {
-    await requireAdmin(req);
-
+// GET - Return the original image bytes stored in PostgreSQL.
+export async function GET(_request: Request, { params }: RouteContext) {
+  try {
     const { id: rawId } = await params;
     const id = Number(rawId);
 
     if (!Number.isSafeInteger(id) || id <= 0) {
-      throw validationError({ id: "Invalid image ID." });
+      return NextResponse.json({ error: "Invalid image ID" }, { status: 400 });
     }
 
     const image = await prisma.gallery.findUnique({
@@ -33,25 +28,23 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     });
 
     if (!image || !image.imageData) {
-      throw notFound("Image not found.");
+      return NextResponse.json({ error: "Image not found" }, { status: 404 });
     }
 
-    const imageBytes = new Uint8Array(image.imageData);
-    const verifiedMime = detectImageMimeFromBytes(imageBytes);
-    if (!verifiedMime) {
-      throw unsupportedMediaType();
-    }
+    const imageBytes = Buffer.from(image.imageData);
+    const contentType = image.mimeType || "application/octet-stream";
 
     return new NextResponse(imageBytes, {
       status: 200,
       headers: {
-        "Content-Type": verifiedMime,
+        "Content-Type": contentType,
         "Content-Length": String(imageBytes.byteLength),
-        "Cache-Control": "private, max-age=3600, must-revalidate",
+        "Cache-Control": "public, max-age=3600, must-revalidate",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'",
-        "X-Request-Id": requestId,
       },
     });
-  })(request);
+  } catch (error) {
+    console.error("Gallery image error:", error);
+    return NextResponse.json({ error: "Failed to load image" }, { status: 500 });
+  }
 }

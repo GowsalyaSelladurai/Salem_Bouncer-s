@@ -1,15 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Modal from "@/components/shared/Modal";
-import { clearBookingCatalogCache } from "@/lib/api/booking-client";
-import {
-  ADMIN_CACHE_KEYS,
-  fetchAdminCached,
-  invalidateAdminCache,
-  peekAdminCache,
-} from "@/lib/api/client";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PackagesManager from "@/portals/admin/components/staff/PackagesManager";
+import {
+  Avatar,
+  BTN_GOLD,
+  BTN_OUTLINE,
+  Banner,
+  CheckChip,
+  Chip,
+  DialogBody,
+  DialogFooter,
+  EmptyState,
+  FOCUS,
+  Field,
+  FormSection,
+  INPUT,
+  Icon,
+  PremiumDialog,
+  SkeletonCards,
+  StatCard,
+  StatusPill,
+  Switch,
+  ToggleRow,
+} from "@/portals/admin/components/staff/staffUi";
 import type { AdminStaffItem, AdminStaffListData, PublicServiceItem } from "@/types/booking-api";
 import type { ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
@@ -98,58 +112,29 @@ export default function StaffAdminPage() {
 
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [view, setView] = useState<"table" | "cards">("table");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminStaffItem | null>(null);
   const [form, setForm] = useState<StaffFormState>(() => emptyForm([]));
-  const [photoFile1, setPhotoFile1] = useState<File | null>(null);
-  const [photoFile2, setPhotoFile2] = useState<File | null>(null);
-  const [removeSecondaryPhoto, setRemoveSecondaryPhoto] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const hasDataRef = useRef(false);
-  hasDataRef.current = Boolean(data);
 
-  const previewUrl1 = useMemo(() => (photoFile1 ? URL.createObjectURL(photoFile1) : null), [photoFile1]);
-  const previewUrl2 = useMemo(() => (photoFile2 ? URL.createObjectURL(photoFile2) : null), [photoFile2]);
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl1) URL.revokeObjectURL(previewUrl1);
-    };
-  }, [previewUrl1]);
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl2) URL.revokeObjectURL(previewUrl2);
-    };
-  }, [previewUrl2]);
-
-  const loadStaff = useCallback(async (signal?: AbortSignal, forceRefresh = false) => {
-    const cached = forceRefresh ? null : peekAdminCache<AdminStaffListData>(ADMIN_CACHE_KEYS.STAFF);
-    if (cached) {
-      setData(cached.data);
-      setError(null);
-      setLoading(false);
-    } else if (!hasDataRef.current) {
-      setLoading(true);
-      setError(null);
-    }
-
+  const loadStaff = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError(null);
     try {
-      const fresh = await fetchAdminCached<AdminStaffListData>(ADMIN_CACHE_KEYS.STAFF, {
-        signal,
-        forceRefresh: true,
-      });
-      if (signal?.aborted) return;
-      setData(fresh);
-      setError(null);
+      const res = await fetch("/api/admin/staff", { cache: "no-store", signal });
+      const json = (await res.json()) as ApiResponse<AdminStaffListData>;
+      if (!res.ok || !json.success) {
+        throw new Error(!json.success ? json.error.message : "Failed to load staff profiles.");
+      }
+      setData(json.data);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      if (!cached && !hasDataRef.current) {
-        setError(err instanceof Error ? err.message : "Failed to load staff profiles.");
-      }
+      setError(err instanceof Error ? err.message : "Failed to load staff profiles.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -181,9 +166,7 @@ export default function StaffAdminPage() {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm(data?.services ?? []));
-    setPhotoFile1(null);
-    setPhotoFile2(null);
-    setRemoveSecondaryPhoto(false);
+    setPhotoFile(null);
     setFormError(null);
     setModalOpen(true);
   };
@@ -191,9 +174,7 @@ export default function StaffAdminPage() {
   const openEdit = (item: AdminStaffItem) => {
     setEditing(item);
     setForm(formFromItem(item));
-    setPhotoFile1(null);
-    setPhotoFile2(null);
-    setRemoveSecondaryPhoto(false);
+    setPhotoFile(null);
     setFormError(null);
     setModalOpen(true);
   };
@@ -228,9 +209,7 @@ export default function StaffAdminPage() {
         throw new Error(!json.success ? json.error.message : "Failed to update staff status.");
       }
       setFeedback(`${json.data.displayName} is now ${json.data.isActive ? "active" : "inactive"}.`);
-      invalidateAdminCache(ADMIN_CACHE_KEYS.STAFF, ADMIN_CACHE_KEYS.PACKAGES);
-      clearBookingCatalogCache();
-      void loadStaff(undefined, true);
+      void loadStaff();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update staff status.");
     }
@@ -265,90 +244,39 @@ export default function StaffAdminPage() {
         serviceIds: form.serviceIds,
       };
 
-      if (!editing && !photoFile1) {
-        throw new Error("Staff Image 1 is required before creating a staff member.");
+      const url = editing ? `/api/admin/staff/${encodeURIComponent(editing.id)}` : "/api/admin/staff";
+      const method = editing ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiResponse<AdminStaffItem>;
+      if (!res.ok || !json.success) {
+        throw new Error(!json.success ? json.error.message : "Failed to save staff profile.");
       }
 
-      if (!editing) {
+      if (photoFile) {
         const fd = new FormData();
-        fd.append("payload", JSON.stringify(payload));
-        if (photoFile1) fd.append("photo1", photoFile1);
-        if (photoFile2) fd.append("photo2", photoFile2);
-
-        const res = await fetch("/api/admin/staff", {
+        fd.append("photo", photoFile);
+        const photoRes = await fetch(`/api/admin/staff/${encodeURIComponent(json.data.id)}/photo`, {
           method: "POST",
           body: fd,
         });
-        const json = (await res.json()) as ApiResponse<AdminStaffItem>;
-        if (!res.ok || !json.success) {
-          throw new Error(!json.success ? json.error.message : "Failed to save staff profile.");
-        }
-      } else {
-        const res = await fetch(`/api/admin/staff/${encodeURIComponent(editing.id)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const json = (await res.json()) as ApiResponse<AdminStaffItem>;
-        if (!res.ok || !json.success) {
-          throw new Error(!json.success ? json.error.message : "Failed to save staff profile.");
-        }
-
-        if (photoFile1) {
-          const fd1 = new FormData();
-          fd1.append("slot", "1");
-          fd1.append("photo", photoFile1);
-          const photoRes1 = await fetch(`/api/admin/staff/${encodeURIComponent(json.data.id)}/photo`, {
-            method: "POST",
-            body: fd1,
-          });
-          const photoJson1 = (await photoRes1.json()) as ApiResponse<AdminStaffItem>;
-          if (!photoRes1.ok || !photoJson1.success) {
-            throw new Error(
-              !photoJson1.success
-                ? `Profile saved, but Staff Image 1 upload failed: ${photoJson1.error.message}`
-                : "Profile saved, but Staff Image 1 upload failed.",
-            );
-          }
-        }
-
-        if (photoFile2) {
-          const fd2 = new FormData();
-          fd2.append("slot", "2");
-          fd2.append("photo", photoFile2);
-          const photoRes2 = await fetch(`/api/admin/staff/${encodeURIComponent(json.data.id)}/photo`, {
-            method: "POST",
-            body: fd2,
-          });
-          const photoJson2 = (await photoRes2.json()) as ApiResponse<AdminStaffItem>;
-          if (!photoRes2.ok || !photoJson2.success) {
-            throw new Error(
-              !photoJson2.success
-                ? `Profile saved, but Staff Image 2 upload failed: ${photoJson2.error.message}`
-                : "Profile saved, but Staff Image 2 upload failed.",
-            );
-          }
-        } else if (removeSecondaryPhoto && editing.secondaryPhotoUrl) {
-          const delRes = await fetch(
-            `/api/admin/staff/${encodeURIComponent(json.data.id)}/photo?slot=2`,
-            { method: "DELETE" },
+        const photoJson = (await photoRes.json()) as ApiResponse<AdminStaffItem>;
+        if (!photoRes.ok || !photoJson.success) {
+          throw new Error(
+            !photoJson.success
+              ? `Profile saved, but photo upload failed: ${photoJson.error.message}`
+              : "Profile saved, but photo upload failed.",
           );
-          const delJson = (await delRes.json()) as ApiResponse<AdminStaffItem>;
-          if (!delRes.ok || !delJson.success) {
-            throw new Error(
-              !delJson.success
-                ? `Profile saved, but removing Staff Image 2 failed: ${delJson.error.message}`
-                : "Profile saved, but removing Staff Image 2 failed.",
-            );
-          }
         }
       }
 
       setModalOpen(false);
       setFeedback(editing ? "Staff profile updated." : "Staff profile created.");
-      invalidateAdminCache(ADMIN_CACHE_KEYS.STAFF, ADMIN_CACHE_KEYS.PACKAGES);
-      clearBookingCatalogCache();
-      void loadStaff(undefined, true);
+      void loadStaff();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to save staff profile.");
     } finally {
@@ -357,875 +285,622 @@ export default function StaffAdminPage() {
   };
 
   const counts = data?.counts ?? { total: 0, active: 0, consultancyAvailable: 0 };
+  const initialLoad = loading && !data;
+  const allItems = data?.items ?? [];
+  const incompleteCount = allItems.filter(isProfileIncomplete).length;
+  const inactiveCount = Math.max(0, counts.total - counts.active);
+  const hasFilters = Boolean(search.trim()) || activeFilter !== "ALL";
+  const closeDialog = useCallback(() => {
+    if (!saving) setModalOpen(false);
+  }, [saving]);
+
+  const clearFilters = () => {
+    setSearch("");
+    setActiveFilter("ALL");
+  };
+
+  const FILTERS: { value: "ALL" | "ACTIVE" | "INACTIVE"; label: string; count: number }[] = [
+    { value: "ALL", label: "All statuses", count: counts.total },
+    { value: "ACTIVE", label: "Active only", count: counts.active },
+    { value: "INACTIVE", label: "Inactive only", count: inactiveCount },
+  ];
+
+  /* Shown in the table (xl+) or as cards (smaller screens, or when the cards view is chosen). */
+  const tableClass = view === "table" ? "hidden xl:block" : "hidden";
+  const cardsClass = view === "table" ? "xl:hidden" : "";
 
   return (
-    <div className="space-y-6">
-      {/* Shared Compact Luxury Black & Gold Header for Consultancy & Packages (~260px desktop) */}
-      <section className="relative flex min-h-[210px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-[#E6B325]/40 bg-[#0B0A08] shadow-[0_14px_34px_rgba(17,17,17,0.14)] sm:h-[260px]">
-        {/* Right-side photographic background */}
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-[58%] sm:w-[54%] lg:w-[50%]">
-          <img
-            src="/images/staff-page-bouncer.png"
-            alt=""
-            aria-hidden="true"
-            className="h-full w-full object-cover object-[70%_18%]"
-          />
-          {/* Smooth dark-left & warm gold ambient blend */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#0B0A08] via-[#0B0A08]/65 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-[radial-gradient(circle_at_75%_35%,rgba(230,179,37,0.18),transparent_65%)]"
-          />
-        </div>
-
-        {/* Mobile readability scrim so text never clashes with photo */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B0A08]/95 via-[#0B0A08]/75 to-transparent sm:hidden"
-        />
-
-        {/* Flowing champagne-gold & cream wave along the lower boundary */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1200 260"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-        >
-          <defs>
-            <linearGradient id="staffRefCream" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#FAF3E3" />
-              <stop offset="55%" stopColor="#FAF5E9" />
-              <stop offset="100%" stopColor="#FFFDF8" />
-            </linearGradient>
-            <linearGradient id="staffRefGoldBand" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#B8860B" />
-              <stop offset="22%" stopColor="#E6B325" />
-              <stop offset="52%" stopColor="#F5DC93" />
-              <stop offset="78%" stopColor="#D4A017" />
-              <stop offset="100%" stopColor="#F7E3A1" />
-            </linearGradient>
-          </defs>
-
-          {/* Cream base beneath the flowing wave */}
-          <path
-            d="M0,158 C140,202 260,232 390,226 C520,220 605,180 720,185 C845,190 960,226 1090,223 C1140,222 1175,214 1200,208 L1200,260 L0,260 Z"
-            fill="url(#staffRefCream)"
-          />
-
-          {/* Broad champagne-gold band (wider on left sweep and right rise) */}
-          <path
-            d="M0,140 C140,189 260,223 390,219 C520,214 605,173 720,177 C845,181 960,214 1090,202 C1140,198 1175,189 1200,182 L1200,212 C1175,218 1140,224 1090,225 C960,228 845,192 720,188 C605,184 520,221 390,227 C260,233 140,204 0,162 Z"
-            fill="url(#staffRefGoldBand)"
-          />
-
-          {/* Thin crisp champagne-gold highlight line along the upper wave edge */}
-          <path
-            d="M0,140 C140,189 260,223 390,219 C520,214 605,173 720,177 C845,181 960,214 1090,202 C1140,198 1175,189 1200,182"
-            fill="none"
-            stroke="#F7E3A1"
-            strokeOpacity="0.85"
-            strokeWidth="1.5"
-          />
-        </svg>
-
-        {/* Left Heading (vertically centered in dark area) + Bottom-Left Tabs overlapping the curved lower edge */}
-        <div className="relative z-10 flex flex-1 flex-col justify-between px-5 pt-5 pb-3 sm:px-8 sm:pt-7 sm:pb-4">
-          <div className="my-auto max-w-[75%] pb-4 sm:max-w-lg sm:pb-6">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-[#FFFDF8] sm:text-3xl lg:text-[34px]">
+    <div className="-m-4 min-h-full bg-[#FAF9F6] p-4 text-[#111111] md:-m-8 md:p-8">
+      {/* ── Header ── */}
+      <header className="relative mb-6 overflow-hidden rounded-3xl bg-[#111111] text-[#FAF9F6] shadow-[0_24px_50px_-24px_rgba(17,17,17,0.85)]">
+        <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border border-[#E6B325]/20" />
+        <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-12 h-52 w-52 rounded-full border border-[#E6B325]/30" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#E6B325]/10 blur-3xl" />
+        <div className="relative flex flex-col gap-5 p-5 md:p-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#E6B325]/40 px-3 py-1 text-xs font-semibold text-[#E6B325]">
+              <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E6B325]" />
+              Live from your database
+            </p>
+            <h1 className="mt-3 text-4xl text-[#FAF9F6] md:text-5xl">
               Staff <span className="text-[#E6B325]">&amp; Packages</span>
             </h1>
-            <p className="mt-1.5 text-xs text-[#E7DFC9]/85 sm:text-sm">
-              Manage individual consultancy bouncers and event packages.
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#D6D6D6]">
+              Manage individual Consultancy bouncers and event Packages in PostgreSQL.
             </p>
           </div>
-
-          <div
-            role="tablist"
-            aria-label="Staff and Packages sections"
-            className="inline-flex w-fit flex-wrap items-center gap-2.5"
-          >
-            {["Consultancy", "Packages"].map((label, idx) => {
-              const isActive = activeTab === idx;
-              return (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div role="tablist" aria-label="Staff sections" className="inline-flex rounded-xl border border-[#292929] bg-[#292929]/70 p-1">
+              {["Consultancy", "Packages"].map((t, i) => (
                 <button
-                  key={label}
+                  key={t}
                   type="button"
                   role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(idx)}
+                  aria-selected={activeTab === i}
+                  onClick={() => setActiveTab(i)}
                   className={cn(
-                    "rounded-full px-5 py-1.5 text-xs font-semibold tracking-wide transition-all sm:text-sm",
-                    isActive
-                      ? "border border-[#E6B325] bg-gradient-to-b from-[#2A2419] to-[#111111] text-[#F7E3A1] shadow-[0_6px_16px_rgba(17,17,17,0.3)]"
-                      : "border border-[#E6B325]/40 bg-[#FFFDF8] text-[#171511] shadow-sm hover:border-[#B8860B] hover:bg-[#FAF5E9]",
+                    "flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none",
+                    FOCUS,
+                    activeTab === i ? "bg-[#E6B325] text-[#111111] shadow" : "text-[#D6D6D6] hover:bg-[#111111] hover:text-[#E6B325]",
                   )}
                 >
-                  {label}
+                  <Icon n={i === 0 ? "users" : "package"} size={15} />
+                  {t}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            {activeTab === 0 && (
+              <button type="button" className={BTN_GOLD} onClick={openCreate}>
+                <Icon n="plus" size={16} />
+                Add bouncer
+              </button>
+            )}
           </div>
         </div>
-      </section>
+        <div aria-hidden="true" className="relative h-1 bg-gradient-to-r from-[#B8860B] via-[#E6B325] to-[#B8860B]">
+          {activeTab === 0 && loading && <span className="absolute inset-0 animate-pulse bg-[#FAF9F6]/60" />}
+        </div>
+      </header>
 
       {activeTab === 1 ? (
         <PackagesManager />
       ) : (
-        <div className="space-y-5 rounded-2xl border border-[#E6B325]/30 bg-[#FAF5E9] p-4 shadow-sm sm:p-6">
-          {/* Consultancy Statistics */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#E6B325]/30 border-l-4 border-l-[#171511] bg-[#FFFDF8] p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#77736B]">
-                Total staff
-              </p>
-              <p className="font-heading mt-1 text-3xl font-semibold text-[#111111]">
-                {loading && !data ? "—" : counts.total}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[#E6B325]/30 border-l-4 border-l-[#E6B325] bg-[#FFFDF8] p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#77736B]">
-                Active staff
-              </p>
-              <p className="font-heading mt-1 text-3xl font-semibold text-[#111111]">
-                {loading && !data ? "—" : counts.active}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[#E6B325]/30 border-l-4 border-l-[#B8860B] bg-[#FFFDF8] p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#77736B]">
-                Consultancy available
-              </p>
-              <p className="font-heading mt-1 text-3xl font-semibold text-[#111111]">
-                {loading && !data ? "—" : counts.consultancyAvailable}
-              </p>
-            </div>
-          </div>
+        <>
+          {/* ── Stat cards ── */}
+          <section aria-label="Staff statistics" className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
+            <StatCard tone="dark" icon="users" label="Total staff" value={initialLoad ? "—" : counts.total} hint="All bouncer profiles" />
+            <StatCard icon="check" label="Active" value={initialLoad ? "—" : counts.active} hint="Visible and bookable" />
+            <StatCard
+              icon="star"
+              label="Consultancy available"
+              value={initialLoad ? "—" : counts.consultancyAvailable}
+              hint="Open to consultancy bookings"
+            />
+            <StatCard
+              icon="alert"
+              label="Incomplete profiles"
+              value={initialLoad ? "—" : incompleteCount}
+              hint="Missing weight, skills, languages or location"
+            />
+          </section>
 
-          {feedback && (
-            <p
-              role="status"
-              className="rounded-xl border border-[#B8860B]/40 bg-[#FFFDF8] px-4 py-2.5 text-xs font-medium text-[#171511]"
-            >
-              {feedback}
-            </p>
-          )}
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800"
-            >
-              {error}
-            </p>
+          {/* ── Messages ── */}
+          {(feedback || error) && (
+            <div className="mt-5 space-y-3">
+              {feedback && (
+                <Banner kind="ok" onDismiss={() => setFeedback(null)}>
+                  {feedback}
+                </Banner>
+              )}
+              {error && <Banner kind="error">{error}</Banner>}
+            </div>
           )}
 
-          {/* Controls Toolbar */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[#E6B325]/25 bg-[#FFFDF8] p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-1 flex-wrap items-center gap-3">
-              <input
-                type="search"
-                className="input w-full border-[#E6B325]/35 bg-[#FFFDF8] text-[#111111] placeholder:text-[#77736B] focus:border-[#B8860B] sm:max-w-xs"
-                placeholder="Search name, code, category, location..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <select
-                aria-label="Filter staff by status"
-                className="input w-full border-[#E6B325]/35 bg-[#FFFDF8] text-[#111111] focus:border-[#B8860B] sm:max-w-[180px]"
-                value={activeFilter}
-                onChange={(e) => setActiveFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
-              >
-                <option value="ALL">All statuses</option>
-                <option value="ACTIVE">Active only</option>
-                <option value="INACTIVE">Inactive only</option>
-              </select>
+          {/* ── Toolbar ── */}
+          <section aria-label="Search and filters" className="mt-6 rounded-2xl border border-[#D6D6D6] bg-white p-3 shadow-sm sm:p-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Icon n="search" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#B8860B]" />
+                <input
+                  type="search"
+                  aria-label="Search staff"
+                  className="w-full rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] py-2.5 pl-11 pr-3 text-sm text-[#111111] placeholder:text-[#292929]/50 transition focus:border-[#E6B325] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#E6B325]/20"
+                  placeholder="Search name, code, category, location..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <div role="group" aria-label="Layout" className="hidden rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] p-1 xl:inline-flex">
+                  {(
+                    [
+                      ["table", "list", "Table"],
+                      ["cards", "grid", "Cards"],
+                    ] as const
+                  ).map(([v, icon, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={view === v}
+                      onClick={() => setView(v)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                        FOCUS,
+                        view === v ? "bg-[#111111] text-[#E6B325] shadow" : "text-[#292929] hover:text-[#B8860B]",
+                      )}
+                    >
+                      <Icon n={icon} size={14} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {hasFilters && (
+                  <button type="button" className={BTN_OUTLINE} onClick={clearFilters}>
+                    <Icon n="close" size={14} />
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[#B8860B] bg-gradient-to-r from-[#E6B325] to-[#D4A017] px-4 py-2.5 text-xs font-semibold text-[#111111] shadow-sm transition hover:brightness-105"
-            >
-              + Add Bouncer
-            </button>
-          </div>
 
-          {/* Staff Table (Desktop/Tablet) & Cards (Mobile) */}
-          <div className="overflow-hidden rounded-xl border border-[#E6B325]/30 bg-[#FFFDF8] shadow-sm">
-            {loading && !data ? (
-              <p className="py-10 text-center text-sm text-[#77736B]">Loading staff profiles…</p>
+            <div role="group" aria-label="Filter by status" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+              {FILTERS.map((f) => {
+                const active = activeFilter === f.value;
+                return (
+                  <button
+                    key={f.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setActiveFilter(f.value)}
+                    className={cn(
+                      "inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-95",
+                      FOCUS,
+                      active
+                        ? "border-[#111111] bg-[#111111] text-[#E6B325] shadow-md"
+                        : "border-[#D6D6D6] bg-white text-[#292929] hover:border-[#B8860B] hover:text-[#B8860B]",
+                    )}
+                  >
+                    {f.label}
+                    {!initialLoad && (
+                      <span className={cn("rounded-full px-1.5 py-px text-[10px] font-bold", active ? "bg-[#E6B325] text-[#111111]" : "bg-[#D6D6D6] text-[#292929]")}>
+                        {f.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ── List ── */}
+          <div className="mt-5">
+            {initialLoad ? (
+              <SkeletonCards />
             ) : filteredItems.length === 0 ? (
-              <p className="py-10 text-center text-sm text-[#77736B]">
-                No staff profiles match the current filters.
-              </p>
+              <EmptyState
+                icon="users"
+                title="No staff profiles match the current filters."
+                hint={hasFilters ? "Try a different keyword or status." : "Add your first bouncer to get started."}
+              >
+                {hasFilters ? (
+                  <button type="button" className={cn(BTN_GOLD, "mt-4")} onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <button type="button" className={cn(BTN_GOLD, "mt-4")} onClick={openCreate}>
+                    <Icon n="plus" size={16} />
+                    Add bouncer
+                  </button>
+                )}
+              </EmptyState>
             ) : (
               <>
-                <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-[#E6B325]/30 bg-[#171511] text-[11px] font-semibold uppercase tracking-wider text-[#E6B325]">
-                        {[
-                          "Staff",
-                          "Category & Services",
-                          "Physical & Exp",
-                          "Public / Private Pay",
-                          "Bookings",
-                          "Active",
-                          "Actions",
-                        ].map((h) => (
-                          <th key={h} className="px-4 py-3">
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E6B325]/20">
-                      {filteredItems.map((s) => (
-                        <tr
-                          key={s.id}
-                          className={cn(
-                            "transition-colors hover:bg-[#FAF5E9]/70",
-                            !s.isActive && "opacity-60",
-                          )}
-                        >
-                          <td className="px-4 py-3.5">
-                            <div className="flex items-center gap-3">
-                              <div className="flex shrink-0 items-center -space-x-2">
-                                {s.photoUrl ? (
-                                  <img
-                                    src={s.photoUrl}
-                                    alt={s.displayName}
-                                    className="h-10 w-10 rounded-full border border-[#E6B325]/60 object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6B325]/40 bg-[#171511] text-xs font-bold text-[#E6B325]">
-                                    {s.displayName.slice(0, 2).toUpperCase()}
-                                  </div>
-                                )}
-                                {s.secondaryPhotoUrl && (
-                                  <img
-                                    src={s.secondaryPhotoUrl}
-                                    alt={`${s.displayName} secondary`}
-                                    className="h-7 w-7 rounded-full border border-[#FAF5E9] object-cover ring-1 ring-[#E6B325]/50"
-                                  />
-                                )}
-                              </div>
-                              <div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="font-semibold text-[#111111]">{s.displayName}</p>
-                                  {s.applicationId && (
-                                    <span className="rounded border border-[#E6B325]/50 bg-[#FAF5E9] px-1.5 py-0.5 text-[10px] font-semibold text-[#8F630A]">
-                                      From Hire{s.applicationRef ? ` · ${s.applicationRef}` : ""}
-                                    </span>
-                                  )}
-                                  {isProfileIncomplete(s) && (
-                                    <span className="rounded border border-[#77736B]/30 bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#77736B]">
-                                      Incomplete
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs text-[#77736B]">
-                                  {s.code} · {s.location ?? "Location not set"}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <p className="text-sm font-medium text-[#111111]">{s.serviceCategory}</p>
-                            <p className="text-xs text-[#77736B]">
-                              {s.services.length > 0
-                                ? s.services.map((sv) => sv.name).join(", ")
-                                : (s.specialization ?? "Specialization not set")}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3.5 text-xs text-[#171511]">
-                            <p>
-                              {s.heightCm} cm /{" "}
-                              {s.weightKg !== null ? `${s.weightKg} kg` : "Weight not set"} ·{" "}
-                              {s.gender}
-                            </p>
-                            <p className="text-[#77736B]">{s.experienceYears} yrs exp</p>
-                          </td>
-                          <td className="px-4 py-3.5 text-xs">
-                            <p className="font-semibold text-[#111111]">
-                              Public:{" "}
-                              {s.consultancyPriceInr ? inr(s.consultancyPriceInr) : "Not set"}
-                            </p>
-                            <p className="text-[#77736B]">
-                              Internal:{" "}
-                              {s.internalSalaryInr !== null ? inr(s.internalSalaryInr) : "—"}
-                              {s.commissionPercentOverride !== null
-                                ? ` · ${s.commissionPercentOverride}%`
-                                : ""}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3.5 text-xs">
-                            <p className="font-medium text-[#111111]">{s.bookingCount} bookings</p>
-                            {s.recentBookingReferences.length > 0 && (
-                              <p className="text-[#77736B]">
-                                {s.recentBookingReferences.slice(0, 2).join(", ")}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <input
-                              type="checkbox"
-                              checked={s.isActive}
-                              aria-label={`Active status for ${s.displayName}`}
-                              className="h-4 w-4 cursor-pointer accent-[#B8860B]"
-                              onChange={() => void handleToggleActive(s)}
-                            />
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(s)}
-                              className="rounded-lg border border-[#B8860B]/50 bg-[#FFFDF8] px-3 py-1.5 text-xs font-semibold text-[#171511] transition hover:border-[#B8860B] hover:bg-[#FAF5E9]"
-                            >
-                              Edit
-                            </button>
-                          </td>
+                <p className="mb-3 text-sm text-[#292929]">
+                  Showing <strong className="text-[#111111]">{filteredItems.length}</strong> of{" "}
+                  <strong className="text-[#111111]">{allItems.length}</strong> profiles
+                </p>
+
+                {/* Table */}
+                <div className={cn("overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm", tableClass)}>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="bg-[#111111]">
+                          {["Staff", "Category & Services", "Physical & Exp", "Public / Private Pay", "Bookings", "Active", ""].map((h, i) => (
+                            <th key={i} scope="col" className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#E6B325]">
+                              {h}
+                            </th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {filteredItems.map((s) => (
+                          <tr
+                            key={s.id}
+                            className="border-b border-[#D6D6D6]/70 transition last:border-0 odd:bg-white even:bg-[#FAF9F6]/60 hover:bg-[#E6B325]/10"
+                          >
+                            <td className={cn("px-4 py-3.5", !s.isActive && "opacity-70")}>
+                              <div className="flex items-center gap-3">
+                                <Avatar name={s.displayName} photoUrl={s.photoUrl} />
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="font-semibold text-[#111111]">{s.displayName}</p>
+                                    {s.applicationId && (
+                                      <Chip tone="gold">From Hire{s.applicationRef ? ` · ${s.applicationRef}` : ""}</Chip>
+                                    )}
+                                    {isProfileIncomplete(s) && <Chip icon="alert">Incomplete</Chip>}
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-[#292929]/70">
+                                    <span className="rounded bg-[#292929] px-1.5 py-0.5 font-mono text-[10px] text-[#E6B325]">{s.code}</span>{" "}
+                                    · {s.location ?? "Location not set"}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className={cn("max-w-[16rem] px-4 py-3.5", !s.isActive && "opacity-70")}>
+                              <p className="font-semibold">{s.serviceCategory}</p>
+                              <p className="truncate text-xs text-[#292929]/70">
+                                {s.services.length > 0
+                                  ? s.services.map((sv) => sv.name).join(", ")
+                                  : (s.specialization ?? "Specialization not set")}
+                              </p>
+                            </td>
+                            <td className={cn("whitespace-nowrap px-4 py-3.5 text-xs", !s.isActive && "opacity-70")}>
+                              <p>
+                                {s.heightCm} cm / {s.weightKg !== null ? `${s.weightKg} kg` : "Weight not set"} · {s.gender}
+                              </p>
+                              <p className="text-[#292929]/70">{s.experienceYears} yrs exp</p>
+                            </td>
+                            <td className={cn("whitespace-nowrap px-4 py-3.5 text-xs", !s.isActive && "opacity-70")}>
+                              <p className="font-bold text-[#111111]">
+                                Public: {s.consultancyPriceInr ? inr(s.consultancyPriceInr) : "Not set"}
+                              </p>
+                              <p className="text-[#292929]/70">
+                                Internal: {s.internalSalaryInr !== null ? inr(s.internalSalaryInr) : "—"}
+                                {s.commissionPercentOverride !== null ? ` · ${s.commissionPercentOverride}%` : ""}
+                              </p>
+                            </td>
+                            <td className={cn("px-4 py-3.5 text-xs", !s.isActive && "opacity-70")}>
+                              <p className="font-semibold">{s.bookingCount} bookings</p>
+                              {s.recentBookingReferences.length > 0 && (
+                                <p className="text-[#292929]/70">{s.recentBookingReferences.slice(0, 2).join(", ")}</p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="flex items-center gap-2">
+                                <Switch
+                                  checked={s.isActive}
+                                  label={`Active status for ${s.displayName}`}
+                                  onChange={() => void handleToggleActive(s)}
+                                />
+                                <StatusPill active={s.isActive} />
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-right">
+                              <button type="button" className={BTN_OUTLINE} onClick={() => openEdit(s)}>
+                                <Icon n="edit" size={14} />
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
-                {/* Mobile Card Layout */}
-                <div className="divide-y divide-[#E6B325]/25 md:hidden">
+                {/* Cards */}
+                <div className={cn("grid gap-4 min-[640px]:grid-cols-2 xl:grid-cols-3", cardsClass)}>
                   {filteredItems.map((s) => (
-                    <div
+                    <article
                       key={s.id}
-                      className={cn("space-y-3 p-4", !s.isActive && "opacity-60")}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#B8860B] hover:shadow-lg hover:shadow-[#B8860B]/15"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex shrink-0 items-center -space-x-2">
-                            {s.photoUrl ? (
-                              <img
-                                src={s.photoUrl}
-                                alt={s.displayName}
-                                className="h-11 w-11 rounded-full border border-[#E6B325]/60 object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E6B325]/40 bg-[#171511] text-xs font-bold text-[#E6B325]">
-                                {s.displayName.slice(0, 2).toUpperCase()}
-                              </div>
-                            )}
-                            {s.secondaryPhotoUrl && (
-                              <img
-                                src={s.secondaryPhotoUrl}
-                                alt={`${s.displayName} secondary`}
-                                className="h-8 w-8 rounded-full border border-[#FAF5E9] object-cover ring-1 ring-[#E6B325]/50"
-                              />
-                            )}
-                          </div>
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="font-semibold text-[#111111]">{s.displayName}</p>
-                              {s.applicationId && (
-                                <span className="rounded border border-[#E6B325]/50 bg-[#FAF5E9] px-1.5 py-0.5 text-[10px] font-semibold text-[#8F630A]">
-                                  From Hire{s.applicationRef ? ` · ${s.applicationRef}` : ""}
-                                </span>
-                              )}
-                              {isProfileIncomplete(s) && (
-                                <span className="rounded border border-[#77736B]/30 bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#77736B]">
-                                  Incomplete
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-[#77736B]">
-                              {s.code} · {s.location ?? "Location not set"}
+                      <div className="relative overflow-hidden bg-[#111111] p-4 text-[#FAF9F6]">
+                        <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full border border-[#E6B325]/25" />
+                        <div className="relative flex items-start gap-3">
+                          <Avatar name={s.displayName} photoUrl={s.photoUrl} size="lg" />
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate !text-lg text-[#FAF9F6]">{s.displayName}</h3>
+                            <p className="mt-0.5 font-mono text-[11px] text-[#E6B325]">{s.code}</p>
+                            <p className="mt-1 flex items-center gap-1 text-xs text-[#D6D6D6]">
+                              <Icon n="pin" size={12} className="text-[#E6B325]" />
+                              <span className="truncate">{s.location ?? "Location not set"}</span>
                             </p>
                           </div>
+                          <StatusPill active={s.isActive} />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(s)}
-                          className="rounded-lg border border-[#B8860B]/50 bg-[#FFFDF8] px-3 py-1.5 text-xs font-semibold text-[#171511] hover:bg-[#FAF5E9]"
-                        >
-                          Edit
-                        </button>
+                        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-[#B8860B] via-[#E6B325] to-[#B8860B]" />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#FAF5E9]/70 p-2.5 text-xs">
+                      <div className={cn("flex flex-1 flex-col gap-3 p-4", !s.isActive && "opacity-80")}>
+                        <div className="flex flex-wrap gap-1.5">
+                          {s.applicationId && <Chip tone="gold">From Hire{s.applicationRef ? ` · ${s.applicationRef}` : ""}</Chip>}
+                          {isProfileIncomplete(s) && <Chip icon="alert">Incomplete</Chip>}
+                          {s.isAvailableForConsultancy && <Chip tone="dark" icon="star">Consultancy</Chip>}
+                        </div>
+
                         <div>
-                          <p className="text-[#77736B]">Category &amp; Services</p>
-                          <p className="font-medium text-[#111111]">{s.serviceCategory}</p>
-                          <p className="text-[#77736B]">
+                          <p className="font-semibold text-[#111111]">{s.serviceCategory}</p>
+                          <p className="text-xs text-[#292929]/70">
                             {s.services.length > 0
                               ? s.services.map((sv) => sv.name).join(", ")
                               : (s.specialization ?? "Specialization not set")}
                           </p>
                         </div>
-                        <div>
-                          <p className="text-[#77736B]">Physical &amp; Exp</p>
-                          <p className="font-medium text-[#111111]">
-                            {s.heightCm} cm /{" "}
-                            {s.weightKg !== null ? `${s.weightKg} kg` : "Weight not set"} ·{" "}
-                            {s.gender}
+
+                        <dl className="grid grid-cols-3 gap-2 text-center">
+                          {[
+                            ["Height", `${s.heightCm} cm`],
+                            ["Weight", s.weightKg !== null ? `${s.weightKg} kg` : "Not set"],
+                            ["Exp", `${s.experienceYears} yrs`],
+                          ].map(([k, v]) => (
+                            <div key={k} className="rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] px-1 py-2">
+                              <dt className="text-[10px] font-semibold uppercase tracking-wider text-[#292929]/60">{k}</dt>
+                              <dd className="mt-0.5 text-xs font-bold text-[#111111]">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <p className="text-xs text-[#292929]/70">{s.gender}</p>
+
+                        <div className="rounded-xl border border-[#B8860B]/40 bg-[#E6B325]/10 p-3 text-xs">
+                          <p className="flex items-center justify-between gap-2 font-bold text-[#111111]">
+                            <span>Public: {s.consultancyPriceInr ? inr(s.consultancyPriceInr) : "Not set"}</span>
                           </p>
-                          <p className="text-[#77736B]">{s.experienceYears} yrs exp</p>
+                          <p className="mt-0.5 text-[#292929]/80">
+                            Internal: {s.internalSalaryInr !== null ? inr(s.internalSalaryInr) : "—"}
+                            {s.commissionPercentOverride !== null ? ` · ${s.commissionPercentOverride}%` : ""}
+                          </p>
                         </div>
-                        <div>
-                          <p className="text-[#77736B]">Public / Private Pay</p>
-                          <p className="font-semibold text-[#111111]">
-                            {s.consultancyPriceInr ? inr(s.consultancyPriceInr) : "Not set"}
-                          </p>
-                          <p className="text-[#77736B]">
-                            Int: {s.internalSalaryInr !== null ? inr(s.internalSalaryInr) : "—"}
-                            {s.commissionPercentOverride !== null
-                              ? ` · ${s.commissionPercentOverride}%`
-                              : ""}
-                          </p>
+
+                        <div className="text-xs">
+                          <p className="font-semibold">{s.bookingCount} bookings</p>
+                          {s.recentBookingReferences.length > 0 && (
+                            <p className="text-[#292929]/70">{s.recentBookingReferences.slice(0, 2).join(", ")}</p>
+                          )}
                         </div>
-                        <div className="flex flex-col justify-between">
-                          <div>
-                            <p className="text-[#77736B]">Bookings</p>
-                            <p className="font-medium text-[#111111]">{s.bookingCount} bookings</p>
-                          </div>
-                          <label className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#111111]">
-                            <input
-                              type="checkbox"
+
+                        <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#D6D6D6] pt-3">
+                          <label className="flex items-center gap-2 text-xs font-semibold text-[#292929]">
+                            <Switch
                               checked={s.isActive}
-                              aria-label={`Active status for ${s.displayName}`}
-                              className="h-4 w-4 accent-[#B8860B]"
+                              label={`Active status for ${s.displayName}`}
                               onChange={() => void handleToggleActive(s)}
                             />
-                            Active
+                            {s.isActive ? "Active" : "Inactive"}
                           </label>
+                          <button type="button" className={BTN_OUTLINE} onClick={() => openEdit(s)}>
+                            <Icon n="edit" size={14} />
+                            Edit
+                          </button>
                         </div>
                       </div>
-                    </div>
+                    </article>
                   ))}
                 </div>
               </>
             )}
           </div>
 
-      <Modal
-        open={modalOpen}
-        onClose={() => !saving && setModalOpen(false)}
-        title={editing ? `Edit Bouncer · ${editing.displayName}` : "Add New Bouncer"}
-        subtitle={
-          editing
-            ? "Update profile details, service associations, or replace staff photos."
-            : "Complete basic details, professional profile, and upload required primary photo."
-        }
-        size="xl"
-        variant="luxury"
-      >
-        <form onSubmit={handleSubmit} className="space-y-5 text-sm">
-          {formError && (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 shadow-sm"
-            >
-              {formError}
-            </p>
-          )}
+          {/* ── Add / Edit dialog ── */}
+          <PremiumDialog
+            open={modalOpen}
+            onClose={closeDialog}
+            title={editing ? `Edit ${editing.displayName}` : "Add staff profile"}
+            subtitle={editing ? `Staff code ${editing.code}` : "Create a new consultancy bouncer profile"}
+          >
+            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-sm">
+              <DialogBody>
+                {formError && <Banner kind="error">{formError}</Banner>}
 
-          {/* A. Basic Information */}
-          <section className="rounded-xl border border-[#E6B325]/30 bg-[#FFFDF8] p-4 shadow-sm sm:p-5">
-            <div className="mb-3.5 border-b border-[#E6B325]/20 pb-2.5">
-              <h3 className="font-heading text-sm font-semibold uppercase tracking-wider text-[#171511]">
-                A. Basic Information
-              </h3>
-              <p className="text-xs text-[#77736B]">
-                Identity, physical metrics, and base location.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label className="label">
-                  Full / Display Name <span className="text-red-600">*</span>
-                </label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  required
-                  placeholder="e.g. Arjun Kumar"
-                  value={form.displayName}
-                  onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">Staff Code (Optional · auto if blank)</label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  placeholder="e.g. SB-ARJUN-01"
-                  value={form.code}
-                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Gender <span className="text-red-600">*</span>
-                </label>
-                <select
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  value={form.gender}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, gender: e.target.value as "Male" | "Female" | "Other" }))
-                  }
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label className="label">
-                  Location <span className="text-red-600">*</span>
-                </label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  required
-                  placeholder="e.g. Salem"
-                  value={form.location}
-                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Height (cm) <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={120}
-                  max={240}
-                  required
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  value={form.heightCm}
-                  onChange={(e) => setForm((f) => ({ ...f, heightCm: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Weight (kg) <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={35}
-                  max={200}
-                  required
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  value={form.weightKg}
-                  onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))}
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* B. Professional Information */}
-          <section className="rounded-xl border border-[#E6B325]/30 bg-[#FFFDF8] p-4 shadow-sm sm:p-5">
-            <div className="mb-3.5 border-b border-[#E6B325]/20 pb-2.5">
-              <h3 className="font-heading text-sm font-semibold uppercase tracking-wider text-[#171511]">
-                B. Professional Information
-              </h3>
-              <p className="text-xs text-[#77736B]">
-                Experience, skills, pricing, services, and booking availability.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label className="label">
-                  Primary Service Category <span className="text-red-600">*</span>
-                </label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  required
-                  placeholder="e.g. Event Security"
-                  value={form.serviceCategory}
-                  onChange={(e) => setForm((f) => ({ ...f, serviceCategory: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Experience (years) <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={60}
-                  required
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  value={form.experienceYears}
-                  onChange={(e) => setForm((f) => ({ ...f, experienceYears: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Specialization <span className="text-red-600">*</span>
-                </label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  required
-                  placeholder="e.g. VIP Escort, Crowd Control"
-                  value={form.specialization}
-                  onChange={(e) => setForm((f) => ({ ...f, specialization: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  Languages <span className="text-red-600">*</span>
-                </label>
-                <input
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  required
-                  placeholder="e.g. Tamil, English"
-                  value={form.languages}
-                  onChange={(e) => setForm((f) => ({ ...f, languages: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">Public Consultancy Price (INR)</label>
-                <input
-                  type="number"
-                  min={1}
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  placeholder="Optional public quote"
-                  value={form.consultancyPriceInr}
-                  onChange={(e) => setForm((f) => ({ ...f, consultancyPriceInr: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="label">Private Internal Salary (INR)</label>
-                <input
-                  type="number"
-                  min={0}
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B]"
-                  placeholder="Admin only"
-                  value={form.internalSalaryInr}
-                  onChange={(e) => setForm((f) => ({ ...f, internalSalaryInr: e.target.value }))}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="label">Private Commission Override (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  className="input border-[#E6B325]/35 bg-[#FFFDF8] focus:border-[#B8860B] sm:max-w-xs"
-                  placeholder="Admin only (0–100%)"
-                  value={form.commissionPercentOverride}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, commissionPercentOverride: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="label">Public Profile Description</label>
-                <textarea
-                  rows={2}
-                  className="input !h-auto border-[#E6B325]/35 bg-[#FFFDF8] py-2 focus:border-[#B8860B]"
-                  placeholder="Brief bio or public profile summary shown on customer cards"
-                  value={form.description}
-                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            {(data?.services ?? []).length > 0 && (
-              <div className="mt-4">
-                <span className="label">Applicable Services</span>
-                <div className="mt-1.5 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                  {(data?.services ?? []).map((svc) => (
-                    <label
-                      key={svc.id}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#E6B325]/30 bg-[#FAF5E9]/60 px-3 py-2 transition hover:border-[#B8860B]"
-                    >
+                <FormSection icon="user" title="Identity" hint="Who this bouncer is and how they are listed.">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Full / Display Name">
                       <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#B8860B]"
-                        checked={form.serviceIds.includes(svc.id)}
-                        onChange={() => toggleService(svc.id)}
+                        className={INPUT}
+                        required
+                        value={form.displayName}
+                        onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
                       />
-                      <span className="font-medium text-[#111111]">{svc.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-5 border-t border-[#E6B325]/20 pt-3.5 text-xs font-medium text-[#171511]">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-[#B8860B]"
-                  checked={form.isActive}
-                  onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-                />
-                Active profile
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-[#B8860B]"
-                  checked={form.isAvailableForConsultancy}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, isAvailableForConsultancy: e.target.checked }))
-                  }
-                />
-                Available for Consultancy bookings
-              </label>
-            </div>
-          </section>
-
-          {/* C. Staff Photos */}
-          <section className="rounded-xl border border-[#E6B325]/30 bg-[#FFFDF8] p-4 shadow-sm sm:p-5">
-            <div className="mb-3.5 border-b border-[#E6B325]/20 pb-2.5">
-              <h3 className="font-heading text-sm font-semibold uppercase tracking-wider text-[#171511]">
-                C. Staff Photos
-              </h3>
-              <p className="text-xs text-[#77736B]">
-                JPEG, PNG, or WebP (max 2 MB each). Existing images are preserved unless replaced.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {/* Primary Image 1 */}
-              <div className="rounded-xl border border-[#E6B325]/40 bg-[#FAF5E9]/70 p-3.5">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#111111]">
-                    Staff Image 1 (Primary)
-                  </span>
-                  <span className="rounded-full bg-[#171511] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F7E3A1]">
-                    {editing ? "Primary" : "Required *"}
-                  </span>
-                </div>
-                <div className="flex items-start gap-3">
-                  {previewUrl1 || editing?.photoUrl ? (
-                    <img
-                      src={previewUrl1 ?? editing?.photoUrl ?? ""}
-                      alt="Staff Image 1 preview"
-                      className="h-24 w-24 shrink-0 rounded-xl border border-[#E6B325]/60 object-cover shadow-sm"
-                    />
-                  ) : (
-                    <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#B8860B]/50 bg-[#FFFDF8] text-center text-[11px] font-medium text-[#77736B]">
-                      Required
-                      <br />
-                      Photo
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      required={!editing}
-                      aria-label="Staff Image 1"
-                      className="block w-full text-xs text-[#171511] file:mr-2.5 file:cursor-pointer file:rounded-lg file:border file:border-[#B8860B]/60 file:bg-[#FFFDF8] file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#171511] hover:file:bg-[#FAF5E9]"
-                      onChange={(e) => setPhotoFile1(e.target.files?.[0] ?? null)}
-                    />
-                    <p className="text-[11px] text-[#77736B]">
-                      {photoFile1
-                        ? "New primary photo selected for replacement."
-                        : editing?.photoUrl
-                          ? "Current primary photo will be kept."
-                          : "Upload primary bouncer photo."}
-                    </p>
-                    {photoFile1 && (
-                      <button
-                        type="button"
-                        onClick={() => setPhotoFile1(null)}
-                        className="text-[11px] font-semibold text-[#8F630A] underline hover:text-[#111111]"
+                    </Field>
+                    <Field label="Staff Code (auto if blank)">
+                      <input
+                        className={INPUT}
+                        placeholder="e.g. SB-ARJUN-01"
+                        value={form.code}
+                        onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Primary Service Category">
+                      <input
+                        className={INPUT}
+                        required
+                        value={form.serviceCategory}
+                        onChange={(e) => setForm((f) => ({ ...f, serviceCategory: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Gender">
+                      <select
+                        className={INPUT}
+                        value={form.gender}
+                        onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as "Male" | "Female" | "Other" }))}
                       >
-                        Cancel replacement
-                      </button>
-                    )}
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </Field>
                   </div>
-                </div>
-              </div>
+                </FormSection>
 
-              {/* Optional Image 2 */}
-              <div className="rounded-xl border border-[#E6B325]/30 bg-[#FAF5E9]/50 p-3.5">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#111111]">
-                    Staff Image 2 (Secondary)
-                  </span>
-                  <span className="rounded-full border border-[#E6B325]/45 bg-[#FFFDF8] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#77736B]">
-                    Optional
-                  </span>
-                </div>
-                <div className="flex items-start gap-3">
-                  {previewUrl2 || (!removeSecondaryPhoto && editing?.secondaryPhotoUrl) ? (
-                    <img
-                      src={previewUrl2 ?? editing?.secondaryPhotoUrl ?? ""}
-                      alt="Staff Image 2 preview"
-                      className="h-24 w-24 shrink-0 rounded-xl border border-[#E6B325]/60 object-cover shadow-sm"
+                <FormSection icon="briefcase" title="Physical & experience">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Field label="Height (cm)">
+                      <input
+                        type="number"
+                        min={120}
+                        max={240}
+                        required
+                        className={INPUT}
+                        value={form.heightCm}
+                        onChange={(e) => setForm((f) => ({ ...f, heightCm: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Weight (kg)">
+                      <input
+                        type="number"
+                        min={35}
+                        max={200}
+                        required
+                        className={INPUT}
+                        value={form.weightKg}
+                        onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Experience (years)">
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        required
+                        className={INPUT}
+                        value={form.experienceYears}
+                        onChange={(e) => setForm((f) => ({ ...f, experienceYears: e.target.value }))}
+                      />
+                    </Field>
+                  </div>
+                </FormSection>
+
+                <FormSection icon="pin" title="Profile" hint="Shown on the public consultancy profile.">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Location">
+                      <input
+                        className={INPUT}
+                        required
+                        value={form.location}
+                        onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Specialization">
+                      <input
+                        className={INPUT}
+                        required
+                        value={form.specialization}
+                        onChange={(e) => setForm((f) => ({ ...f, specialization: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Languages">
+                      <input
+                        className={INPUT}
+                        required
+                        value={form.languages}
+                        onChange={(e) => setForm((f) => ({ ...f, languages: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Profile Photo (JPEG/PNG/WebP, max 2 MB)">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className={cn(
+                          INPUT,
+                          "cursor-pointer !py-1.5 text-xs file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#111111] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#E6B325] hover:file:bg-[#292929]",
+                        )}
+                        onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Public Profile Description" className="mt-3">
+                    <textarea
+                      rows={2}
+                      className={cn(INPUT, "!h-auto")}
+                      placeholder="Brief bio or public profile summary"
+                      value={form.description}
+                      onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                     />
-                  ) : (
-                    <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-[#FFFDF8] text-center text-[11px] font-medium text-[#77736B]">
-                      Optional
-                      <br />
-                      Photo
+                  </Field>
+                </FormSection>
+
+                <FormSection icon="rupee" title="Pricing" hint="Public price is shown to customers. Private fields are for admins only.">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Public Consultancy Price (INR)" className="sm:col-span-2">
+                      <input
+                        type="number"
+                        min={1}
+                        className={INPUT}
+                        placeholder="Optional"
+                        value={form.consultancyPriceInr}
+                        onChange={(e) => setForm((f) => ({ ...f, consultancyPriceInr: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Private Internal Salary (INR)">
+                      <input
+                        type="number"
+                        min={0}
+                        className={INPUT}
+                        placeholder="Admin only"
+                        value={form.internalSalaryInr}
+                        onChange={(e) => setForm((f) => ({ ...f, internalSalaryInr: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="Private Commission Override (%)">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        className={INPUT}
+                        placeholder="Admin only"
+                        value={form.commissionPercentOverride}
+                        onChange={(e) => setForm((f) => ({ ...f, commissionPercentOverride: e.target.value }))}
+                      />
+                    </Field>
+                  </div>
+                  <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-[#B8860B]">
+                    <Icon n="lock" size={12} />
+                    Salary and commission are private and never shown publicly.
+                  </p>
+                </FormSection>
+
+                {(data?.services ?? []).length > 0 && (
+                  <FormSection icon="layers" title="Applicable Services">
+                    <div className="grid gap-2 min-[480px]:grid-cols-2">
+                      {(data?.services ?? []).map((svc) => (
+                        <CheckChip key={svc.id} checked={form.serviceIds.includes(svc.id)} onChange={() => toggleService(svc.id)}>
+                          {svc.name}
+                        </CheckChip>
+                      ))}
                     </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      aria-label="Staff Image 2"
-                      className="block w-full text-xs text-[#171511] file:mr-2.5 file:cursor-pointer file:rounded-lg file:border file:border-[#B8860B]/60 file:bg-[#FFFDF8] file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#171511] hover:file:bg-[#FAF5E9]"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0] ?? null;
-                        setPhotoFile2(file);
-                        if (file) setRemoveSecondaryPhoto(false);
-                      }}
-                    />
-                    <p className="text-[11px] text-[#77736B]">
-                      {removeSecondaryPhoto
-                        ? "Secondary photo will be removed on save."
-                        : photoFile2
-                          ? "New secondary photo selected."
-                          : editing?.secondaryPhotoUrl
-                            ? "Current secondary photo will be kept."
-                            : "Add an alternate angle or action shot."}
-                    </p>
-                    {(photoFile2 || (!removeSecondaryPhoto && editing?.secondaryPhotoUrl)) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhotoFile2(null);
-                          if (editing?.secondaryPhotoUrl) setRemoveSecondaryPhoto(true);
-                        }}
-                        className="text-[11px] font-semibold text-red-700 underline hover:text-red-900"
-                      >
-                        Remove optional Image 2
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+                  </FormSection>
+                )}
 
-          {/* D. Final Actions */}
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E6B325]/25 pt-3">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-[#B8860B]/50 bg-[#FFFDF8] px-4 py-2 text-xs font-semibold text-[#171511] transition hover:bg-[#FAF5E9] disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg border border-[#E6B325] bg-gradient-to-b from-[#2A2419] to-[#111111] px-5 py-2 text-xs font-semibold text-[#F7E3A1] shadow-sm transition hover:brightness-110 disabled:opacity-60"
-            >
-              {saving
-                ? editing
-                  ? "Updating…"
-                  : "Saving…"
-                : editing
-                  ? "Update Staff"
-                  : "Save Staff"}
-            </button>
-          </div>
-        </form>
-      </Modal>
-        </div>
+                <FormSection icon="shield" title="Visibility">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <ToggleRow
+                      checked={form.isActive}
+                      onChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
+                      title="Active profile"
+                      hint="Inactive profiles are hidden from customers."
+                    />
+                    <ToggleRow
+                      checked={form.isAvailableForConsultancy}
+                      onChange={(v) => setForm((f) => ({ ...f, isAvailableForConsultancy: v }))}
+                      title="Available for Consultancy bookings"
+                    />
+                  </div>
+                </FormSection>
+              </DialogBody>
+
+              <DialogFooter>
+                <button type="button" className={BTN_OUTLINE} disabled={saving} onClick={() => setModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className={BTN_GOLD} disabled={saving}>
+                  {saving ? "Saving…" : "Save profile"}
+                </button>
+              </DialogFooter>
+            </form>
+          </PremiumDialog>
+        </>
       )}
     </div>
   );

@@ -25,21 +25,21 @@ return(<svg {...svg} strokeWidth={2} viewBox="0 0 48 64" className="h-14 w-11">
 {side==="back"&&<><circle cx="24" cy="12" r="7"/><path d="M18.5 9.5q5.5-4 11 0"/><path d="M13 58V32a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v26M24 30v12"/></>}
 </g></svg>);}
 
-function Slot({side,label,hint,index,file,missing,onPick,onRemove}:{side:PhotoSide;label:string;hint:string;index:number;file?:File;missing?:boolean;onPick:(f:File)=>void;onRemove:()=>void}){
+function Slot({side,label,short,hint,index,file,missing,onPick,onRemove}:{side:PhotoSide;label:string;short:string;hint:string;index:number;file?:File;missing?:boolean;onPick:(f:File)=>void;onRemove:()=>void}){
 const ref=useRef<HTMLInputElement>(null);const [url,setUrl]=useState<string|null>(null);const [drag,setDrag]=useState(false);const [err,setErr]=useState("");
 useEffect(()=>{if(!file){setUrl(null);return}const u=URL.createObjectURL(file);setUrl(u);return()=>URL.revokeObjectURL(u)},[file]);
 const take=(f?:File|null)=>{if(ref.current)ref.current.value="";if(!f)return;const e=checkPhoto(f);if(e){setErr(e);return}setErr("");onPick(f)};
 const id=`photo-${side}`;const done=!!file&&!!url;
 const dragProps={onDragOver:(e:React.DragEvent)=>{e.preventDefault();setDrag(true)},onDragLeave:()=>setDrag(false),onDrop:(e:React.DragEvent)=>{e.preventDefault();setDrag(false);take(e.dataTransfer.files?.[0])}};
 
-return(<div className={cn("flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition focus-within:ring-4 focus-within:ring-[#E6B325]/30",
+return(<div className={cn("flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition [container-type:inline-size] focus-within:ring-4 focus-within:ring-[#E6B325]/30",
 done?"border-[#E6B325]":missing?"border-[#B8860B] ring-2 ring-[#E6B325]/40":"border-[#D6D6D6]")}>
-<div className="flex items-center justify-between gap-2 px-3 py-2.5">
-<div className="flex min-w-0 items-center gap-2"><span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full font-display text-xs",done?"bg-[#E6B325] text-[#111111]":"bg-[#111111] text-[#E6B325]")}>{done?<IcCheck/>:index+1}</span>
-<span id={`${id}-label`} className="truncate text-sm font-bold text-[#111111]">{label}</span></div>
-<span className={cn("hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:inline",done?"bg-[#111111] text-[#E6B325]":"bg-[#FAF9F6] text-[#292929]/70")}>{done?"Added":"Required"}</span>
+<div className="flex items-center justify-between gap-1.5 px-2 py-2.5 sm:px-2.5">
+<div className="flex shrink-0 items-center gap-2"><span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full font-display text-xs",done?"bg-[#E6B325] text-[#111111]":"bg-[#111111] text-[#E6B325]")}>{done?<IcCheck/>:index+1}</span>
+<span id={`${id}-label`} title={label} className="whitespace-nowrap text-sm font-bold leading-none text-[#111111]">{short}</span></div>
+<span className={cn("hidden shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase leading-4 tracking-wide [@container(min-width:160px)]:inline-block",done?"bg-[#111111] text-[#E6B325]":"bg-[#FAF9F6] text-[#292929]/70")}>{done?"Added":"Required"}</span>
 </div>
-<input ref={ref} id={id} type="file" accept={PHOTO_ACCEPT} onChange={e=>take(e.target.files?.[0])} aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="sr-only"/>
+<input ref={ref} id={id} type="file" accept={PHOTO_ACCEPT} onChange={e=>take(e.target.files?.[0])} aria-label={label} aria-describedby={`${id}-help`} className="sr-only"/>
 
 {done?(
 <div {...dragProps} className={cn("group relative aspect-[3/4] bg-[#111111]",drag&&"ring-4 ring-inset ring-[#E6B325]")}>
@@ -87,7 +87,7 @@ return(<div>
 {bulkMsg&&<p role="status" className="-mt-2 mb-3 text-xs text-[#292929]/75">{bulkMsg}</p>}
 
 <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-{PHOTO_SIDES.map((p,i)=>(<Slot key={p.side} side={p.side} label={p.label} hint={p.hint} index={i} file={value[p.side]} missing={showMissing&&!value[p.side]} onPick={f=>set(p.side,f)} onRemove={()=>set(p.side,null)}/>))}
+{PHOTO_SIDES.map((p,i)=>(<Slot key={p.side} side={p.side} label={p.label} short={p.short} hint={p.hint} index={i} file={value[p.side]} missing={showMissing&&!value[p.side]} onPick={f=>set(p.side,f)} onRemove={()=>set(p.side,null)}/>))}
 </div>
 <p className="mt-3 text-xs leading-relaxed text-[#292929]/65">Use a plain background and good light. Stand at full height so your build is clearly visible — these photos help us match you to the right role.</p>
 </div>);}
