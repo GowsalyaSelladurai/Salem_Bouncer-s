@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -8,7 +7,6 @@ export default function EliteInsigniaCursor() {
 
   useEffect(() => {
     const cursor = cursorRef.current;
-
     if (!cursor) return;
 
     const finePointer = window.matchMedia("(pointer: fine)");
@@ -18,8 +16,21 @@ export default function EliteInsigniaCursor() {
 
     if (!finePointer.matches || reducedMotion.matches) return;
 
+    // Only actual buttons and customer header navigation links.
     const selector =
-      'a, button, [role="button"], input[type="submit"], input[type="button"], [data-cursor-target]';
+      'button, input[type="submit"], input[type="button"], header nav a';
+
+    // Card containers that must never trigger the expanding outline.
+    const cardSelector = [
+      '[data-cursor-card]',
+      '[data-card]',
+      '.card',
+      '.booking-card',
+      '.service-card',
+      '.testimonial-card',
+      'article',
+      '[class*="card"]',
+    ].join(",");
 
     let hoveredElement: HTMLElement | null = null;
     let animationFrame = 0;
@@ -50,39 +61,52 @@ export default function EliteInsigniaCursor() {
       animationFrame = requestAnimationFrame(updatePosition);
     };
 
+    const clearExpanded = () => {
+      hoveredElement = null;
+      cursor.classList.remove("is-expanded");
+      scheduleUpdate();
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
       mouseX = event.clientX;
       mouseY = event.clientY;
 
-      if (!hoveredElement) {
-        scheduleUpdate();
-      }
+      if (!hoveredElement) scheduleUpdate();
     };
 
     const handlePointerOver = (event: PointerEvent) => {
       const target = event.target;
-
       if (!(target instanceof Element)) return;
+
+      // Exclude every card and anything inside a card.
+      if (target.closest(cardSelector)) {
+        if (hoveredElement) clearExpanded();
+        return;
+      }
 
       const element = target.closest(selector) as HTMLElement | null;
 
       if (
-        element &&
-        !element.hasAttribute("data-cursor-ignore")
+        !element ||
+        element.hasAttribute("data-cursor-ignore") ||
+        element.closest(cardSelector)
       ) {
-        hoveredElement = element;
-        cursor.classList.add("is-expanded");
-        scheduleUpdate();
+        if (hoveredElement) clearExpanded();
+        return;
       }
+
+      if (hoveredElement === element) return;
+
+      hoveredElement = element;
+      cursor.classList.add("is-expanded");
+      scheduleUpdate();
     };
 
     const handlePointerOut = (event: PointerEvent) => {
       const target = event.target;
-
       if (!(target instanceof Element)) return;
 
       const element = target.closest(selector);
-
       if (!element || element !== hoveredElement) return;
 
       const nextTarget = event.relatedTarget;
@@ -94,9 +118,7 @@ export default function EliteInsigniaCursor() {
         return;
       }
 
-      hoveredElement = null;
-      cursor.classList.remove("is-expanded");
-      scheduleUpdate();
+      clearExpanded();
     };
 
     const handlePointerDown = () => {
@@ -109,8 +131,7 @@ export default function EliteInsigniaCursor() {
 
     const handleWindowLeave = () => {
       hoveredElement = null;
-      cursor.classList.remove("is-expanded");
-      cursor.classList.remove("is-clicking");
+      cursor.classList.remove("is-expanded", "is-clicking");
       cursor.classList.add("is-hidden");
     };
 
@@ -179,7 +200,6 @@ export default function EliteInsigniaCursor() {
           height: 32px;
           z-index: 99999;
           pointer-events: none;
-
           transform: translate(-50%, -50%);
           opacity: 1;
 
@@ -200,7 +220,9 @@ export default function EliteInsigniaCursor() {
             6% 17%
           );
 
-          filter: drop-shadow(0 0 5px rgba(245, 184, 0, 0.8));
+          filter: drop-shadow(
+            0 0 5px rgba(245, 184, 0, 0.8)
+          );
 
           transition:
             width 0.25s ease,
@@ -214,7 +236,6 @@ export default function EliteInsigniaCursor() {
           will-change: left, top, width, height;
         }
 
-        /* Expanded outline around the button */
         .elite-insignia-cursor.is-expanded {
           background: transparent;
           clip-path: none;
@@ -230,7 +251,6 @@ export default function EliteInsigniaCursor() {
           transform: none;
         }
 
-        /* Gold flash on click */
         .elite-insignia-cursor.is-clicking {
           filter: drop-shadow(0 0 12px #ffd76a);
           opacity: 0.8;

@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -9,10 +8,10 @@ import { useApplications } from "@/context/ApplicationsContext";
 const NAV = [
   { href: "/customer", title: "Customer Home page", icon: "⌂", external: true },
   { href: "dashboard", title: "Dashboard", icon: "◈" },
-  {href: "gallery", title: "Gallery", icon: "⚙" },
   { href: "bookings", title: "Bookings", icon: "▤" },
-  { href: "enquiries", title: "Enquiries", icon: "✎" },
+  { href: "enquiries", title: "Enquiries", icon: "✦" },
   { href: "staff", title: "Staff", icon: "♙" },
+  { href: "gallery", title: "Gallery", icon: "✧" },
   { href: "hire", title: "Hire", icon: "✥" },
   { href: "availability", title: "Availability", icon: "▦" },
   { href: "services", title: "Services", icon: "✧" },
@@ -45,7 +44,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
       {/* MOBILE BACKDROP */}
       <div
         onClick={onToggle}
-        className={`fixed inset-x-0 bottom-0 top-[82px] z-[100] bg-black/60 backdrop-blur-sm transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-x-0 bottom-0 top-16 z-[100] bg-black/60 backdrop-blur-sm transition-opacity duration-300 lg:hidden ${
           open
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0"
@@ -54,7 +53,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
 
       {/* SIDEBAR */}
       <aside
-        className={`fixed bottom-0 left-0 top-[82px] z-[110] flex flex-col border-r border-[#E9A12A]/30 bg-gradient-to-b from-[#263B3C] via-[#20363B] to-[#182B40] text-white shadow-[10px_0_60px_rgba(0,0,0,0.4)] transition-all duration-500 ease-in-out ${
+        className={`fixed left-0 top-16 bottom-0 z-[110] flex flex-col border-r border-[#E9A12A]/30 bg-gradient-to-b from-[#263B3C] via-[#20363B] to-[#182B40] text-white shadow-[10px_0_60px_rgba(0,0,0,0.4)] transition-all duration-500 ease-in-out ${
           open
             ? "w-[285px] translate-x-0 lg:w-72"
             : "w-[285px] -translate-x-full lg:w-20 lg:translate-x-0"
@@ -221,7 +220,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
         onClick={onToggle}
         aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
         title={open ? "Collapse sidebar" : "Expand sidebar"}
-        className={`fixed top-[102px] z-[130] flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#E9A12A] bg-[#263B3C] text-[#E9A12A] shadow-[0_0_15px_rgba(233,161,42,0.3)] transition-all duration-500 hover:scale-110 hover:bg-[#E9A12A] hover:text-[#252525] ${
+        className={`fixed top-[76px] z-[130] flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#E9A12A] bg-[#263B3C] text-[#E9A12A] shadow-[0_0_15px_rgba(233,161,42,0.3)] transition-all duration-500 hover:scale-110 hover:bg-[#E9A12A] hover:text-[#252525] ${
           open
             ? "left-[270px] lg:left-[274px]"
             : "left-3 lg:left-[66px]"
