@@ -80,6 +80,11 @@ export const assignmentRepository = {
       },
     });
     if (!booking) return null;
+    if (booking.status === "CANCELLED") {
+      throw validationError({
+        status: "Cannot check staff availability for a cancelled booking.",
+      });
+    }
 
     const interval = parseIntervalOrThrowValidation(booking);
     const requiredServiceIds = new Set(booking.services.map((s) => s.serviceId));
@@ -185,6 +190,17 @@ export const assignmentRepository = {
       },
     });
     if (!booking) return null;
+
+    if (booking.status === "CANCELLED") {
+      return {
+        bookingId: booking.id,
+        referenceNumber: booking.referenceNumber,
+        status: booking.status,
+        staffCount: booking.staffCount,
+        activeAssignments: [],
+        historyAssignments: [],
+      };
+    }
 
     return {
       bookingId: booking.id,

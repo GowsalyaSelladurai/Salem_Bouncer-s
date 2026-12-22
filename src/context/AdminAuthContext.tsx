@@ -31,6 +31,8 @@ export function AdminAuthProvider({
   const [admin, setAdmin] = useState<AdminUserProfile | null>(initialAdmin);
   const [loggingOut, setLoggingOut] = useState(false);
   const redirectingRef = useRef(false);
+  const lastVerifiedAtRef = useRef<number>(initialAdmin ? Date.now() : 0);
+  const inFlightMeRef = useRef<Promise<void> | null>(null);
 
   const redirectToLogin = useCallback(
     (preserveNext: boolean) => {
@@ -53,38 +55,56 @@ export function AdminAuthProvider({
     [pathname, router],
   );
 
-  const refreshSession = useCallback(async () => {
-    try {
-      const user = await fetchCurrentAdmin();
-      setAdmin(user);
-    } catch (error) {
-      if (error instanceof AuthApiError && (error.status === 401 || error.status === 403)) {
-        redirectToLogin(true);
+  const refreshSession = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastVerifiedAtRef.current < 30_000) return;
+    if (inFlightMeRef.current) return inFlightMeRef.current;
+
+    const req = (async () => {
+      try {
+        const user = await fetchCurrentAdmin();
+        lastVerifiedAtRef.current = Date.now();
+        setAdmin(user);
+      } catch (error) {
+        if (error instanceof AuthApiError && (error.status === 401 || error.status === 403)) {
+          redirectToLogin(true);
+        }
+      } finally {
+        inFlightMeRef.current = null;
       }
-    }
+    })();
+
+    inFlightMeRef.current = req;
+    return req;
   }, [redirectToLogin]);
 
   useEffect(() => {
     setAdmin(initialAdmin);
     redirectingRef.current = false;
+    if (initialAdmin) {
+      lastVerifiedAtRef.current = Date.now();
+    }
   }, [initialAdmin]);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchCurrentAdmin(controller.signal)
-      .then((user) => {
-        setAdmin(user);
-      })
-      .catch((error) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        if (error instanceof AuthApiError && (error.status === 401 || error.status === 403)) {
-          redirectToLogin(true);
-        }
-      });
+    if (!initialAdmin) {
+      fetchCurrentAdmin(controller.signal)
+        .then((user) => {
+          lastVerifiedAtRef.current = Date.now();
+          setAdmin(user);
+        })
+        .catch((error) => {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+          if (error instanceof AuthApiError && (error.status === 401 || error.status === 403)) {
+            redirectToLogin(true);
+          }
+        });
+    }
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        void refreshSession();
+        void refreshSession(false);
       }
     };
 
@@ -108,7 +128,7 @@ export function AdminAuthProvider({
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
-  }, [redirectToLogin, refreshSession]);
+  }, [initialAdmin, redirectToLogin, refreshSession]);
 
   const logout = useCallback(async () => {
     if (loggingOut) return;

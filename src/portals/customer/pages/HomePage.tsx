@@ -1,6 +1,7 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,12 +12,48 @@ import HeroBanner from "@/portals/customer/components/HeroBanner";
 import OurServices from "@/portals/customer/components/OurServices";
 import LogoIntro from "@/portals/customer/components/LogoIntro";
 
-import TestimonialsExperience from "@/portals/customer/components/TestimonialsExperience";
-import InstagramShowcase from "@/portals/customer/components/InstagramShowcase";
 import BouncerProtectionDivider from "@/portals/customer/components/BouncerProtectionDivider";
 import EventSectionDivider from "@/portals/customer/components/EventSectionDivider";
 import FadeContent from "@/portals/customer/components/FadeContent";
-import DepthCarousel from "@/portals/customer/components/DepthCarousel";
+
+const DepthCarousel = dynamic(
+  () => import("@/portals/customer/components/DepthCarousel"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="h-[650px] w-full animate-pulse rounded-2xl bg-[#D6C7B2]/40"
+      />
+    ),
+  },
+);
+
+const TestimonialsExperience = dynamic(
+  () => import("@/portals/customer/components/TestimonialsExperience"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="min-h-[420px] w-full animate-pulse rounded-2xl bg-[#111111]/5"
+      />
+    ),
+  },
+);
+
+const InstagramShowcase = dynamic(
+  () => import("@/portals/customer/components/InstagramShowcase"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="min-h-[420px] w-full animate-pulse rounded-2xl bg-[#111111]/5"
+      />
+    ),
+  },
+);
 
 let homeIntroPlayedInThisDocument = false;
 

@@ -124,9 +124,14 @@ export interface AdminBookingSummary {
   eventType: string;
   eventDate: string;
   endDate: string | null;
+  startTime?: string;
+  durationLabel?: string;
   venue: string;
   staffCount: number;
   quotedAmountInr: number | null;
+  servicesSummary?: string[];
+  selectedPackageSummary?: string[];
+  selectedStaffSummary?: string[];
   notificationStatus: string;
   notificationAttempts: number;
 }
@@ -163,12 +168,27 @@ export interface AdminBookingDetail extends AdminBookingSummary {
   notificationSentAt: string | null;
   notificationLastError: string | null;
   services: { id: string; serviceNameSnapshot: string }[];
-  staffSelections: { id: string; staffNameSnapshot: string; consultancyPriceSnapshot: number | null }[];
+  staffSelections: {
+    id: string;
+    staffProfileId?: string;
+    staffNameSnapshot: string;
+    consultancyPriceSnapshot: number | null;
+    staffCode?: string | null;
+    serviceCategory?: string | null;
+    isStaffActive?: boolean;
+    isStaffMissing?: boolean;
+  }[];
   packageSelections: {
     id: string;
+    packageId?: string;
+    packageCode?: string | null;
     packageNameSnapshot: string;
     quantity: number;
     unitPriceInrSnapshot: number;
+    includedStaffCount?: number | null;
+    durationLabel?: string | null;
+    conditions?: string | null;
+    includedServices?: string[];
   }[];
   packageIncludedStaff?: {
     id: string;
@@ -191,6 +211,7 @@ export interface AdminBookingListData {
     total: number;
     pending: number;
     notificationAttention: number;
+    byStatus?: Record<BookingStatusValue, number>;
   };
 }
 

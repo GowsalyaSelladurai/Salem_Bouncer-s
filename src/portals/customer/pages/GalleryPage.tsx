@@ -137,7 +137,7 @@ export default function GalleryPage() {
     try {
       setLoading(true);
 
-      const response = await fetch("/api/admin/gallery?view=customer", {
+      const response = await fetch("/api/v1/gallery", {
         cache: "no-store",
       });
 

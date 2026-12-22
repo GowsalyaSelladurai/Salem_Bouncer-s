@@ -2,7 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {mkdir,readFile,rm,writeFile,stat} from "node:fs/promises";
 import path from "node:path";
-import {badRequest,tooLarge} from "@/server/http";
+import {AppError,badRequest} from "@/server/lib/errors";
 
 /* Secure storage for applicant photographs.
    • Files live OUTSIDE /public (UPLOAD_DIR, default ./storage/uploads) so they are never
@@ -31,7 +31,7 @@ export type CheckedPhoto={bytes:Buffer;mime:Kind["mime"];ext:Kind["ext"];size:nu
 /** Validates one uploaded File. `label` is used in error messages (e.g. "Front View"). */
 export async function checkPhotoFile(file:unknown,label:string,field:string):Promise<CheckedPhoto>{
 if(!(file instanceof File)||file.size===0)throw badRequest(`Please upload the ${label} photo.`,{[field]:`${label} photo is required.`});
-if(file.size>PHOTO_MAX_BYTES)throw tooLarge(`The ${label} photo is larger than 5 MB. Please choose a smaller image.`);
+if(file.size>PHOTO_MAX_BYTES)throw new AppError("PAYLOAD_TOO_LARGE",413,`The ${label} photo is larger than 5 MB. Please choose a smaller image.`);
 if(file.size<PHOTO_MIN_BYTES)throw badRequest(`The ${label} photo looks empty or damaged.`,{[field]:"File is too small to be a photo."});
 const bytes=Buffer.from(await file.arrayBuffer());
 const kind=sniffImage(bytes);

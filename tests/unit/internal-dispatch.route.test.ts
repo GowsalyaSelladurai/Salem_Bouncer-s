@@ -31,7 +31,12 @@ describe("/api/internal/notifications/dispatch", () => {
       ALLOWED_ORIGINS: ["https://salembouncers.example"],
       CRON_SECRET: validSecret,
     });
-    mocks.dispatchDueNotifications.mockResolvedValue({ processed: 0, sent: 0, failed: 0 });
+    mocks.dispatchDueNotifications.mockResolvedValue({
+      processed: 0,
+      sent: 0,
+      failed: 0,
+      expiredRateLimitBucketsRemoved: 2,
+    });
     mocks.dispatchDueBookingNotifications.mockResolvedValue({ processed: 0, sent: 0, failed: 0 });
   });
 
@@ -43,6 +48,9 @@ describe("/api/internal/notifications/dispatch", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.expiredRateLimitBucketsRemoved).toBe(2);
     expect(mocks.dispatchDueNotifications).toHaveBeenCalledTimes(1);
     expect(mocks.dispatchDueBookingNotifications).toHaveBeenCalledTimes(1);
   });

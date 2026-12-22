@@ -1,5 +1,7 @@
 import { type EnquiryStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/prisma";
+import { conflict } from "@/server/lib/errors";
+import { createAdminNotification } from "@/server/modules/admin-notifications/admin-notification.repository";
 import { DuplicateIdempotencyKeyError } from "./enquiry.errors";
 
 /**
@@ -117,25 +119,37 @@ export const enquiryRepository = {
     const now = new Date();
 
     try {
-      return await prisma.enquiry.create({
-        data: {
+      return await prisma.$transaction(async (tx) => {
+        const created = await tx.enquiry.create({
+          data: {
+            referenceNumber,
+            fullName: record.fullName,
+            countryIso: record.countryIso,
+            countryCallingCode: record.countryCallingCode,
+            mobileNumber: record.mobileNumber,
+            normalizedPhone: record.normalizedPhone,
+            email: record.email,
+            message: record.message,
+            consentGiven: true,
+            consentGivenAt: now,
+            consentVersion: record.consentVersion,
+            idempotencyKey: record.idempotencyKey,
+            requestFingerprint: record.requestFingerprint,
+            ipHash: record.ipHash,
+            userAgent: record.userAgent,
+          },
+          select: RECEIPT_SELECT,
+        });
+
+        await createAdminNotification(tx, {
+          type: "ENQUIRY_CREATED",
+          title: `New enquiry ${referenceNumber}`,
+          message: `${record.fullName} submitted a customer enquiry.`,
+          href: "/admin/enquiries",
           referenceNumber,
-          fullName: record.fullName,
-          countryIso: record.countryIso,
-          countryCallingCode: record.countryCallingCode,
-          mobileNumber: record.mobileNumber,
-          normalizedPhone: record.normalizedPhone,
-          email: record.email,
-          message: record.message,
-          consentGiven: true,
-          consentGivenAt: now,
-          consentVersion: record.consentVersion,
-          idempotencyKey: record.idempotencyKey,
-          requestFingerprint: record.requestFingerprint,
-          ipHash: record.ipHash,
-          userAgent: record.userAgent,
-        },
-        select: RECEIPT_SELECT,
+        });
+
+        return created;
       });
     } catch (error) {
       if (isIdempotencyKeyViolation(error)) throw new DuplicateIdempotencyKeyError();
@@ -192,21 +206,28 @@ export const enquiryRepository = {
   },
 
   async updateStatusForAdmin(id: string, status: EnquiryStatus): Promise<AdminEnquiryDetailRow | null> {
-    try {
-      return await prisma.enquiry.update({
+    return prisma.$transaction(async (tx) => {
+      const current = await tx.enquiry.findUnique({
         where: { id },
+        select: { id: true, status: true },
+      });
+      if (!current) return null;
+      if (current.status === "CLOSED") {
+        throw conflict("Closed enquiries cannot be reopened or changed to another status.");
+      }
+
+      const result = await tx.enquiry.updateMany({
+        where: { id, status: { not: "CLOSED" } },
         data: { status, statusUpdatedAt: new Date() },
+      });
+      if (result.count === 0) {
+        throw conflict("Closed enquiries cannot be reopened or changed to another status.");
+      }
+
+      return tx.enquiry.findUnique({
+        where: { id },
         select: ADMIN_DETAIL_SELECT,
       });
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.name === "PrismaClientKnownRequestError" &&
-        (error as Error & { code?: unknown }).code === "P2025"
-      ) {
-        return null;
-      }
-      throw error;
-    }
+    });
   },
 };

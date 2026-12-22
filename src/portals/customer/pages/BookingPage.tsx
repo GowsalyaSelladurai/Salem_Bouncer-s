@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -13,8 +14,9 @@ import {
   Users,
   X,
 } from "lucide-react";
-import Modal from "@/components/shared/Modal";
 import PackageAvatar from "@/components/shared/PackageAvatar";
+
+const Modal = dynamic(() => import("@/components/shared/Modal"), { ssr: false });
 import { BOOKING_DURATION_OPTIONS } from "@/lib/booking-constants";
 import { useBookingDraft } from "@/context/BookingDraftContext";
 import { DEFAULT_COUNTRY_ISO, HONEYPOT_FIELD } from "@/lib/enquiry-constants";
@@ -594,7 +596,7 @@ export default function BookingPage() {
 
   return (
     <div
-      className="relative isolate min-h-dvh w-full overflow-x-hidden bg-[#F5F3EB] text-[#292929]"
+      className="relative isolate w-full overflow-x-hidden bg-[#F5F3EB] text-[#292929]"
       style={{
         backgroundImage:
           "radial-gradient(rgba(184, 134, 11, 0.14) 1px, transparent 1px)",
@@ -723,8 +725,8 @@ export default function BookingPage() {
         </section>
 
         {/* RIGHT PANEL – BOOKING FORM */}
-        <section className="flex min-w-0 flex-col">
-          <div className="flex flex-1 flex-col rounded-[24px] border border-[#E6B325]/35 bg-white p-5 shadow-[0_20px_50px_rgba(17,17,17,0.08)] sm:p-7 xl:p-8">
+        <section className="flex min-w-0 flex-col self-start">
+          <div className="flex flex-col rounded-[24px] border border-[#E6B325]/35 bg-white p-5 shadow-[0_20px_50px_rgba(17,17,17,0.08)] sm:p-7 xl:p-8">
             <div className="border-b border-stone-200 pb-4">
               <h2 className="font-heading text-[clamp(1.4rem,2.1vw,1.9rem)] font-semibold leading-tight tracking-tight text-[#111111]">
                 Book Your <span className="text-[#B8860B]">Bouncer Service</span>
@@ -740,7 +742,7 @@ export default function BookingPage() {
               </div>
             )}
 
-            <form ref={formRef} onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col space-y-6">
+            <form ref={formRef} onSubmit={handleSubmit} className="mt-5 flex flex-col space-y-6">
               {/* HONEYPOT */}
               <div className="hidden" aria-hidden="true">
                 <input

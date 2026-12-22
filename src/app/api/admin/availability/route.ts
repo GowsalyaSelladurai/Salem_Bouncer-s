@@ -1,8 +1,9 @@
 
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { requireAdmin } from "@/server/auth/admin-guard";
 import { prisma } from "@/server/db/prisma";
-import { readJsonBody, withApiHandler } from "@/server/lib/http";
+import { badRequest, conflict, notFound } from "@/server/lib/errors";
+import { jsonSuccess, readJsonBody, withApiHandler } from "@/server/lib/http";
 import { assertAllowedOrigin } from "@/server/lib/request-guards";
 
 export const runtime = "nodejs";
@@ -251,13 +252,16 @@ export async function GET(request: NextRequest) {
         assignmentCount: assignments.length,
       });
 
-      return NextResponse.json({
-        staff,
-        bookings,
-        availability,
-        leaves: [],
-        assignments,
-      });
+      return jsonSuccess(
+        {
+          staff,
+          bookings,
+          availability,
+          leaves: [],
+          assignments,
+        },
+        requestId,
+      );
     },
   )(request);
 }
@@ -270,7 +274,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   return withApiHandler(
     "admin.availability.create",
-    async (req, { log }) => {
+    async (req, { requestId, log }) => {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
@@ -288,34 +292,21 @@ export async function POST(request: NextRequest) {
       ).trim();
 
       if (!UUID_REGEX.test(staffId)) {
-        return NextResponse.json(
-          { error: "Invalid staff member." },
-          { status: 400 },
-        );
+        throw badRequest("Invalid staff member.");
       }
 
       if (!isValidInterval(startAt, endAt)) {
-        return NextResponse.json(
-          { error: "Enter a valid date and time range." },
-          { status: 400 },
-        );
+        throw badRequest("Enter a valid date and time range.");
       }
 
       if (status !== "UNAVAILABLE") {
-        return NextResponse.json(
-          {
-            error:
-              "Only UNAVAILABLE time blocks can be created. Staff are available by default.",
-          },
-          { status: 400 },
+        throw badRequest(
+          "Only UNAVAILABLE time blocks can be created. Staff are available by default.",
         );
       }
 
       if (reason.length > 500) {
-        return NextResponse.json(
-          { error: "Reason must not exceed 500 characters." },
-          { status: 400 },
-        );
+        throw badRequest("Reason must not exceed 500 characters.");
       }
 
       const staff = await prisma.staffProfile.findFirst({
@@ -330,10 +321,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (!staff) {
-        return NextResponse.json(
-          { error: "Active staff profile not found." },
-          { status: 404 },
-        );
+        throw notFound("Active staff profile not found.");
       }
 
       const [assignmentConflict, unavailableConflict] =
@@ -377,22 +365,14 @@ export async function POST(request: NextRequest) {
         ]);
 
       if (assignmentConflict) {
-        return NextResponse.json(
-          {
-            error:
-              "This staff member already has an active booking assignment during this period.",
-          },
-          { status: 409 },
+        throw conflict(
+          "This staff member already has an active booking assignment during this period.",
         );
       }
 
       if (unavailableConflict) {
-        return NextResponse.json(
-          {
-            error:
-              "This staff member is already marked unavailable during this period.",
-          },
-          { status: 409 },
+        throw conflict(
+          "This staff member is already marked unavailable during this period.",
         );
       }
 
@@ -419,7 +399,7 @@ export async function POST(request: NextRequest) {
         adminId: admin.adminId,
       });
 
-      return NextResponse.json(
+      return jsonSuccess(
         {
           message: "Unavailable period saved successfully.",
           availability: {
@@ -431,6 +411,7 @@ export async function POST(request: NextRequest) {
             note: created.reason,
           },
         },
+        requestId,
         { status: 201 },
       );
     },
@@ -446,7 +427,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   return withApiHandler(
     "admin.availability.delete",
-    async (req, { log }) => {
+    async (req, { requestId, log }) => {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
@@ -456,10 +437,7 @@ export async function DELETE(request: NextRequest) {
       const id = String(body.id ?? "").trim();
 
       if (!UUID_REGEX.test(id)) {
-        return NextResponse.json(
-          { error: "Invalid unavailable period ID." },
-          { status: 400 },
-        );
+        throw badRequest("Invalid unavailable period ID.");
       }
 
       const existing =
@@ -472,16 +450,16 @@ export async function DELETE(request: NextRequest) {
         });
 
       if (!existing) {
-        return NextResponse.json(
-          { error: "Unavailable period not found." },
-          { status: 404 },
-        );
+        throw notFound("Unavailable period not found.");
       }
 
       if (!existing.isActive) {
-        return NextResponse.json({
-          message: "Unavailable period is already inactive.",
-        });
+        return jsonSuccess(
+          {
+            message: "Unavailable period is already inactive.",
+          },
+          requestId,
+        );
       }
 
       await prisma.staffUnavailability.update({
@@ -498,9 +476,12 @@ export async function DELETE(request: NextRequest) {
         adminId: admin.adminId,
       });
 
-      return NextResponse.json({
-        message: "Unavailable period removed successfully.",
-      });
+      return jsonSuccess(
+        {
+          message: "Unavailable period removed successfully.",
+        },
+        requestId,
+      );
     },
   )(request);
 }

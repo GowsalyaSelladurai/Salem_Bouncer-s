@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  groupAdminBookingsByCustomer,
+  isBookingEligibleForStaffAssignment,
+} from "@/lib/admin-booking-grouping";
 import {
   BOOKING_MODELS,
   BOOKING_STATUSES,
@@ -11,8 +16,11 @@ import type { AdminBookingListData, AdminBookingSummary } from "@/types/booking-
 import type { ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
 import { inr } from "@/utils/format";
-import BookingDetailDrawer from "../components/bookings/BookingDetailDrawer";
 import { Avatar, BTN_GOLD, BTN_INK, FIELD, Icon, NotifyPill, StatusPill } from "../components/bookings/bookingUi";
+
+const BookingDetailDrawer = dynamic(() => import("../components/bookings/BookingDetailDrawer"), {
+  ssr: false,
+});
 
 /* Palette (Bookings): Gold #E6B325 / #B8860B · Dark #111111 / #292929 · Light #D6D6D6 / #FAF9F6 */
 
@@ -45,10 +53,11 @@ export default function BookingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [statusCounts, setStatusCounts] = useState<Record<BookingStatusValue, number> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [selected, setSelected] = useState<AdminBookingSummary | null>(null);
+  const [drawerIntent, setDrawerIntent] = useState<"view" | "assign">("view");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -92,36 +101,17 @@ export default function BookingsPage() {
     return () => controller.abort();
   }, [loadList, refreshKey]);
 
-  // Per-status chip counts, using the same search / model / notification filters as the list.
-  useEffect(() => {
-    const controller = new AbortController();
-    (async () => {
-      try {
-        const entries = await Promise.all(
-          BOOKING_STATUSES.map(async (status) => {
-            const params = new URLSearchParams({ page: "1", pageSize: "1", status });
-            if (debouncedSearch) params.set("q", debouncedSearch);
-            if (modelFilter !== "ALL") params.set("bookingModel", modelFilter);
-            if (notificationFilter !== "ALL") params.set("notificationStatus", notificationFilter);
-            const res = await fetch(`/api/admin/bookings?${params.toString()}`, {
-              cache: "no-store",
-              signal: controller.signal,
-            });
-            const json = (await res.json()) as ApiResponse<AdminBookingListData>;
-            if (!res.ok || !json.success) throw new Error("count failed");
-            return [status, json.data.pagination.total] as const;
-          }),
-        );
-        setStatusCounts(Object.fromEntries(entries) as Record<BookingStatusValue, number>);
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setStatusCounts(null); // chips fall back to "—"; the list itself is unaffected
-      }
-    })();
-    return () => controller.abort();
-  }, [debouncedSearch, modelFilter, notificationFilter, refreshKey]);
-
-  const closeDrawer = useCallback(() => setSelected(null), []);
+  const closeDrawer = useCallback(() => {
+    setSelected(null);
+    setDrawerIntent("view");
+  }, []);
+  const openDrawer = useCallback((booking: AdminBookingSummary, intent: "view" | "assign") => {
+    setDrawerIntent(intent);
+    setSelected(booking);
+  }, []);
+  const toggleGroup = useCallback((groupKey: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  }, []);
   const handleChanged = useCallback((message?: string) => {
     if (message) setNotice(message);
     setRefreshKey((k) => k + 1);
@@ -137,6 +127,8 @@ export default function BookingsPage() {
   };
 
   const items = data?.items ?? [];
+  const customerGroups = useMemo(() => groupAdminBookingsByCustomer(items), [items]);
+  const statusCounts = data?.counts.byStatus ?? null;
   const counts = data?.counts ?? { total: 0, pending: 0, notificationAttention: 0 };
   const pagination = data?.pagination ?? { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 1 };
   const hasFilters =
@@ -325,107 +317,204 @@ export default function BookingsPage() {
               )}
             </div>
           ) : (
-            <div className={cn("transition-opacity", loading && "opacity-60")}>
-              {/* Mobile / tablet cards */}
-              <ul className="divide-y divide-[#D6D6D6] lg:hidden">
-                {items.map((b) => (
-                  <li key={b.id} className="p-4">
-                    <div className="flex items-start justify-between gap-3">
+            <div className={cn("divide-y divide-[#D6D6D6] transition-opacity", loading && "opacity-60")}>
+              {customerGroups.map((group) => {
+                const isExpanded = !collapsedGroups[group.key];
+                return (
+                  <div key={group.key} className="bg-[#FAF9F6]">
+                    {/* Customer Group Header */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#111111]/[0.04] px-4 py-3.5 md:px-6">
                       <div className="flex min-w-0 items-center gap-3">
-                        <Avatar name={b.fullName} />
+                        <Avatar name={group.customerName} />
                         <div className="min-w-0">
-                          <p className="truncate font-semibold">{b.fullName}</p>
-                          <p className="font-mono text-xs font-bold text-[#B8860B]">{b.referenceNumber}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-semibold text-[#111111]">{group.customerName}</p>
+                            <span className="rounded-full bg-[#111111] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#E6B325]">
+                              {group.bookingCount} {group.bookingCount === 1 ? "booking" : "bookings"}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-[#292929]">
+                            {group.normalizedPhone || "—"} · {group.email || "—"}
+                          </p>
                         </div>
                       </div>
-                      <StatusPill status={b.status} />
-                    </div>
-                    <p className="mt-3 text-sm text-[#292929]">
-                      {b.eventType} · {MODEL_LABEL(b.bookingModel)}
-                      {b.quotedAmountInr ? ` · ${inr(b.quotedAmountInr)}` : ""}
-                    </p>
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-sm tabular-nums text-[#292929]">
-                        <span className="text-[#B8860B]">
-                          <Icon n="cal" size={14} />
-                        </span>
-                        {b.eventDate}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <NotifyPill status={b.notificationStatus} />
-                        <button type="button" onClick={() => setSelected(b)} className={BTN_INK}>
-                          <Icon n="eye" size={14} />
-                          View
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              {/* Desktop table */}
-              <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="bg-[#111111] text-[#D6D6D6]">
-                      {["Reference", "Customer", "Event", "Event date", "Quote", "Status", "Notification", ""].map((h, i) => (
-                        <th key={i} scope="col" className="whitespace-nowrap px-5 py-3 text-xs font-semibold">
-                          {h || <span className="sr-only">Actions</span>}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((b, i) => (
-                      <tr
-                        key={b.id}
-                        className={cn(
-                          "border-b border-[#D6D6D6] transition-colors hover:bg-[#D6D6D6]/40",
-                          i % 2 === 1 && "bg-[#D6D6D6]/20",
-                        )}
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(group.key)}
+                        aria-expanded={isExpanded}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D6D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#111111] transition hover:border-[#B8860B]"
                       >
-                        <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-[#B8860B]">
-                          {b.referenceNumber}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <span className="flex items-center gap-3">
-                            <Avatar name={b.fullName} />
-                            <span>
-                              <span className="block font-medium">{b.fullName}</span>
-                              <span className="block text-xs text-[#292929]">{b.normalizedPhone}</span>
-                            </span>
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5 text-[#292929]">
-                          <span className="block">{b.eventType}</span>
-                          <span className="block text-xs">{MODEL_LABEL(b.bookingModel)}</span>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5 tabular-nums text-[#292929]">{b.eventDate}</td>
-                        <td className="whitespace-nowrap px-5 py-3.5 tabular-nums text-[#292929]">
-                          {b.quotedAmountInr ? inr(b.quotedAmountInr) : "—"}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <StatusPill status={b.status} />
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5">
-                          <NotifyPill status={b.notificationStatus} />
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSelected(b)}
-                            aria-label={`View booking ${b.referenceNumber}`}
-                            className={BTN_INK}
-                          >
-                            <Icon n="eye" size={14} />
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        {isExpanded ? "Hide bookings" : "Show bookings"}
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <>
+                        {/* Mobile / tablet cards */}
+                        <ul className="divide-y divide-[#D6D6D6] border-t border-[#D6D6D6] lg:hidden">
+                          {group.bookings.map((b) => {
+                            const canAssign = isBookingEligibleForStaffAssignment(b.status);
+                            return (
+                              <li key={b.id} className="p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="font-mono text-xs font-bold text-[#B8860B]">{b.referenceNumber}</p>
+                                    <p className="mt-0.5 text-sm font-semibold text-[#111111]">
+                                      {b.eventType} · {MODEL_LABEL(b.bookingModel)}
+                                    </p>
+                                  </div>
+                                  <StatusPill status={b.status} />
+                                </div>
+                                <div className="mt-2 space-y-1 text-xs text-[#292929]">
+                                  <p>
+                                    <span className="font-semibold text-[#111111]">Date &amp; time:</span> {b.eventDate}
+                                    {b.startTime ? ` · ${b.startTime}` : ""}
+                                    {b.durationLabel ? ` (${b.durationLabel})` : ""}
+                                  </p>
+                                  <p>
+                                    <span className="font-semibold text-[#111111]">Services:</span>{" "}
+                                    {b.servicesSummary && b.servicesSummary.length > 0 ? b.servicesSummary.join(", ") : "—"}
+                                  </p>
+                                  {b.bookingModel === "PACKAGE" ? (
+                                    <p>
+                                      <span className="font-semibold text-[#111111]">Package:</span>{" "}
+                                      {b.selectedPackageSummary && b.selectedPackageSummary.length > 0
+                                        ? b.selectedPackageSummary.join(", ")
+                                        : "No package selected"}
+                                    </p>
+                                  ) : (
+                                    <p>
+                                      <span className="font-semibold text-[#111111]">Staff:</span>{" "}
+                                      {b.selectedStaffSummary && b.selectedStaffSummary.length > 0
+                                        ? b.selectedStaffSummary.join(", ")
+                                        : "Admin to assign"}
+                                    </p>
+                                  )}
+                                  {b.status !== "CANCELLED" && b.quotedAmountInr ? (
+                                    <p>
+                                      <span className="font-semibold text-[#111111]">Quotation:</span> {inr(b.quotedAmountInr)}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                  <NotifyPill status={b.notificationStatus} />
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {canAssign && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openDrawer(b, "assign")}
+                                        className={BTN_GOLD}
+                                      >
+                                        Assign Staff
+                                      </button>
+                                    )}
+                                    <button type="button" onClick={() => openDrawer(b, "view")} className={BTN_INK}>
+                                      <Icon n="eye" size={14} />
+                                      View
+                                    </button>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+
+                        {/* Desktop table */}
+                        <div className="hidden overflow-x-auto border-t border-[#D6D6D6] lg:block">
+                          <table className="w-full text-left text-sm">
+                            <thead>
+                              <tr className="bg-[#111111] text-[#D6D6D6]">
+                                {["Reference", "Event & Selections", "Event date & time", "Quote", "Status", "Notification", ""].map((h, i) => (
+                                  <th key={i} scope="col" className="whitespace-nowrap px-5 py-2.5 text-xs font-semibold">
+                                    {h || <span className="sr-only">Actions</span>}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {group.bookings.map((b, i) => {
+                                const canAssign = isBookingEligibleForStaffAssignment(b.status);
+                                return (
+                                  <tr
+                                    key={b.id}
+                                    className={cn(
+                                      "border-b border-[#D6D6D6] last:border-b-0 transition-colors hover:bg-[#D6D6D6]/40",
+                                      i % 2 === 1 && "bg-[#D6D6D6]/20",
+                                    )}
+                                  >
+                                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-[#B8860B]">
+                                      {b.referenceNumber}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-[#292929]">
+                                      <span className="block font-medium text-[#111111]">{b.eventType}</span>
+                                      <span className="block text-xs">
+                                        {MODEL_LABEL(b.bookingModel)}
+                                        {b.servicesSummary && b.servicesSummary.length > 0
+                                          ? ` · ${b.servicesSummary.join(", ")}`
+                                          : ""}
+                                      </span>
+                                      <span className="block text-xs text-[#292929]/80">
+                                        {b.bookingModel === "PACKAGE"
+                                          ? b.selectedPackageSummary && b.selectedPackageSummary.length > 0
+                                            ? b.selectedPackageSummary.join(", ")
+                                            : "No package selected"
+                                          : b.selectedStaffSummary && b.selectedStaffSummary.length > 0
+                                            ? `Staff: ${b.selectedStaffSummary.join(", ")}`
+                                            : "Staff: Admin to assign"}
+                                      </span>
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-3.5 tabular-nums text-[#292929]">
+                                      <span className="block">{b.eventDate}</span>
+                                      {b.startTime && (
+                                        <span className="block text-xs text-[#292929]/80">
+                                          {b.startTime}
+                                          {b.durationLabel ? ` (${b.durationLabel})` : ""}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-3.5 tabular-nums text-[#292929]">
+                                      {b.status !== "CANCELLED" && b.quotedAmountInr ? inr(b.quotedAmountInr) : "—"}
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-3.5">
+                                      <StatusPill status={b.status} />
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-3.5">
+                                      <NotifyPill status={b.notificationStatus} />
+                                    </td>
+                                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                                      <div className="inline-flex items-center gap-2">
+                                        {canAssign && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openDrawer(b, "assign")}
+                                            aria-label={`Assign staff for ${b.referenceNumber}`}
+                                            className={BTN_GOLD}
+                                          >
+                                            Assign Staff
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => openDrawer(b, "view")}
+                                          aria-label={`View booking ${b.referenceNumber}`}
+                                          className={BTN_INK}
+                                        >
+                                          <Icon n="eye" size={14} />
+                                          View
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
 
               {/* Pagination */}
               <div className="flex flex-col items-center justify-between gap-3 border-t border-[#D6D6D6] px-4 py-3 sm:flex-row md:px-6">
@@ -498,7 +587,13 @@ export default function BookingsPage() {
         ))}
       </ol>
 
-      <BookingDetailDrawer summary={selected} onClose={closeDrawer} onChanged={handleChanged} />
+      <BookingDetailDrawer
+        key={selected?.id ?? "closed"}
+        summary={selected}
+        initialIntent={drawerIntent}
+        onClose={closeDrawer}
+        onChanged={handleChanged}
+      />
     </div>
   );
 }

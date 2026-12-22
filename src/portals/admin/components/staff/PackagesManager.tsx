@@ -26,6 +26,15 @@ import {
   ToggleRow,
 } from "./staffUi";
 
+export function filterEligiblePackageStaff<T extends { serviceIds: string[] }>(
+  staffPool: readonly T[],
+  selectedServiceIds: readonly string[],
+): T[] {
+  if (selectedServiceIds.length === 0) return [];
+  const selectedSet = new Set(selectedServiceIds);
+  return staffPool.filter((staff) => staff.serviceIds.some((id) => selectedSet.has(id)));
+}
+
 interface PackageFormState {
   name: string;
   code: string;

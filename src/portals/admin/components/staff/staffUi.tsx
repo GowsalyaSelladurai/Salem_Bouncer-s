@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 
 /**
@@ -466,12 +467,12 @@ export function PremiumDialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       className={cn(
-        "fixed inset-0 z-50 flex items-end justify-center bg-[#111111]/70 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4",
+        "fixed inset-0 z-[200] flex items-end justify-center bg-[#111111]/70 backdrop-blur-sm transition-opacity duration-200 sm:items-center sm:p-4",
         shown ? "opacity-100" : "opacity-0",
       )}
       onMouseDown={(e) => {
@@ -483,7 +484,7 @@ export function PremiumDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-[#FAF9F6] shadow-2xl transition duration-300 ease-out sm:max-w-3xl sm:rounded-3xl",
+          "flex max-h-[94vh] w-full flex-col overflow-clip rounded-t-3xl bg-[#FAF9F6] shadow-2xl transition duration-300 ease-out sm:max-w-3xl sm:rounded-3xl",
           shown ? "translate-y-0 opacity-100" : "translate-y-8 opacity-0",
         )}
       >
@@ -509,7 +510,8 @@ export function PremiumDialog({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

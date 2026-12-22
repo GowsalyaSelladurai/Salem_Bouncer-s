@@ -1,22 +1,23 @@
 
+import { NextResponse, type NextRequest } from "next/server";
+import { requireAdmin } from "@/server/auth/admin-guard";
 import { prisma } from "@/server/db";
-import { requireAdmin } from "@/server/auth/requireAdmin";
+import { notFound } from "@/server/lib/errors";
+import { withApiHandler } from "@/server/lib/http";
 import { readPhoto } from "@/server/storage/photoStorage";
-import { notFound, route } from "@/server/http";
 import { uuidSchema } from "@/server/validation/application";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** GET /api/admin/photos/:photoId — streams one applicant photo. Admins only; never cached publicly. */
-export const GET = route(
-  async (
-    _req: Request,
-    { params }: { params: Promise<{ photoId: string }> }
-  ) => {
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ photoId: string }> },
+) {
+  return withApiHandler("admin.applications.photo", async (req, { requestId }) => {
+    await requireAdmin(req);
     const { photoId } = await params;
-
-    await requireAdmin();
 
     if (!uuidSchema.safeParse(photoId).success) {
       throw notFound("Photo not found.");
@@ -36,7 +37,7 @@ export const GET = route(
       throw notFound("The photo file is missing from storage.");
     }
 
-    return new Response(new Uint8Array(bytes), {
+    return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": p.mimeType,
         "Content-Length": String(bytes.length),
@@ -44,7 +45,8 @@ export const GET = route(
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `inline; filename="${p.viewType.toLowerCase()}.${p.mimeType === "image/png" ? "png" : "jpg"}"`,
         "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+        "X-Request-Id": requestId,
       },
     });
-  }
-);
+  })(request);
+}

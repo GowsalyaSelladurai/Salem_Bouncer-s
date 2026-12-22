@@ -1,8 +1,9 @@
 
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { requireAdmin } from "@/server/auth/admin-guard";
 import { prisma } from "@/server/db/prisma";
-import { readJsonBody, withApiHandler } from "@/server/lib/http";
+import { badRequest, conflict, notFound } from "@/server/lib/errors";
+import { jsonSuccess, readJsonBody, withApiHandler } from "@/server/lib/http";
 import { assertAllowedOrigin } from "@/server/lib/request-guards";
 import { assignmentAdminService } from "@/server/modules/assignments/assignment.admin.service";
 
@@ -21,7 +22,7 @@ const UUID_REGEX =
 export async function GET(request: NextRequest) {
   return withApiHandler(
     "admin.availability.assignments.list",
-    async (req, { log }) => {
+    async (req, { requestId, log }) => {
       await requireAdmin(req);
 
       const rows = await prisma.bookingAssignment.findMany({
@@ -99,9 +100,12 @@ export async function GET(request: NextRequest) {
         ).length,
       });
 
-      return NextResponse.json({
-        assignments,
-      });
+      return jsonSuccess(
+        {
+          assignments,
+        },
+        requestId,
+      );
     },
   )(request);
 }
@@ -116,7 +120,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   return withApiHandler(
     "admin.availability.assignments.create",
-    async (req, { log }) => {
+    async (req, { requestId, log }) => {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
@@ -143,12 +147,8 @@ export async function POST(request: NextRequest) {
       const notes = String(body.notes ?? "").trim();
 
       if (!UUID_REGEX.test(bookingId)) {
-        return NextResponse.json(
-          {
-            error:
-              "Select an existing customer booking before assigning staff.",
-          },
-          { status: 400 },
+        throw badRequest(
+          "Select an existing customer booking before assigning staff.",
         );
       }
 
@@ -156,17 +156,11 @@ export async function POST(request: NextRequest) {
         staffIds.length === 0 ||
         staffIds.some((id) => !UUID_REGEX.test(id))
       ) {
-        return NextResponse.json(
-          { error: "Select valid active staff members." },
-          { status: 400 },
-        );
+        throw badRequest("Select valid active staff members.");
       }
 
       if (notes.length > 500) {
-        return NextResponse.json(
-          { error: "Assignment notes must not exceed 500 characters." },
-          { status: 400 },
-        );
+        throw badRequest("Assignment notes must not exceed 500 characters.");
       }
 
       const booking = await prisma.booking.findUnique({
@@ -180,22 +174,14 @@ export async function POST(request: NextRequest) {
       });
 
       if (!booking) {
-        return NextResponse.json(
-          { error: "Booking not found." },
-          { status: 404 },
-        );
+        throw notFound("Booking not found.");
       }
 
       if (
         booking.status === "CANCELLED" ||
         booking.status === "COMPLETED"
       ) {
-        return NextResponse.json(
-          {
-            error: `Cannot assign staff to a ${booking.status} booking.`,
-          },
-          { status: 400 },
-        );
+        throw badRequest(`Cannot assign staff to a ${booking.status} booking.`);
       }
 
       // Use the existing assignment service.
@@ -224,7 +210,7 @@ export async function POST(request: NextRequest) {
         status: "ASSIGNED",
       }));
 
-      return NextResponse.json(
+      return jsonSuccess(
         {
           message: "Staff assigned successfully.",
           assignments,
@@ -234,6 +220,7 @@ export async function POST(request: NextRequest) {
             status: result.status,
           },
         },
+        requestId,
         { status: 201 },
       );
     },
@@ -248,7 +235,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   return withApiHandler(
     "admin.availability.assignments.update",
-    async (req, { log }) => {
+    async (req, { requestId, log }) => {
       assertAllowedOrigin(req.headers);
 
       const admin = await requireAdmin(req);
@@ -259,19 +246,12 @@ export async function PATCH(request: NextRequest) {
       const action = String(body.action ?? "").toLowerCase();
 
       if (!UUID_REGEX.test(id)) {
-        return NextResponse.json(
-          { error: "Invalid assignment ID." },
-          { status: 400 },
-        );
+        throw badRequest("Invalid assignment ID.");
       }
 
       if (action !== "remove") {
-        return NextResponse.json(
-          {
-            error:
-              "Invalid action. Only remove is supported here. Use the booking replacement API to replace staff.",
-          },
-          { status: 400 },
+        throw badRequest(
+          "Invalid action. Only remove is supported here. Use the booking replacement API to replace staff.",
         );
       }
 
@@ -294,19 +274,11 @@ export async function PATCH(request: NextRequest) {
         });
 
       if (!assignment) {
-        return NextResponse.json(
-          { error: "Assignment not found." },
-          { status: 404 },
-        );
+        throw notFound("Assignment not found.");
       }
 
       if (assignment.status !== "ACTIVE") {
-        return NextResponse.json(
-          {
-            error: "This assignment is no longer active.",
-          },
-          { status: 409 },
-        );
+        throw conflict("This assignment is no longer active.");
       }
 
       const updated = await prisma.bookingAssignment.update({
@@ -332,15 +304,18 @@ export async function PATCH(request: NextRequest) {
         adminId: admin.adminId,
       });
 
-      return NextResponse.json({
-        message: "Assignment removed successfully.",
-        assignment: {
-          id: updated.id,
-          bookingId: updated.bookingId,
-          staffId: updated.staffProfileId,
-          status: "REMOVED",
+      return jsonSuccess(
+        {
+          message: "Assignment removed successfully.",
+          assignment: {
+            id: updated.id,
+            bookingId: updated.bookingId,
+            staffId: updated.staffProfileId,
+            status: "REMOVED",
+          },
         },
-      });
+        requestId,
+      );
     },
   )(request);
 }

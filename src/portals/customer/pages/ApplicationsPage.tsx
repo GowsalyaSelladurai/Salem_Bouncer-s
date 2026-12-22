@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {APPLICATION_CATEGORIES,EXPERIENCE_OPTIONS} from "@/data/mock";
 import Modal from "@/components/shared/Modal";
-import {useApplications} from "@/context/ApplicationsContext";
+import {ApplicationsProvider,useApplications} from "@/context/ApplicationsContext";
 import FourSidePhotoUpload,{type PhotoFiles} from "@/portals/customer/components/FourSidePhotoUpload";
 import type {Application} from "@/types";
 import {PHOTO_SIDES} from "@/utils/applicationPhotos";
@@ -43,12 +43,12 @@ type SubmitError={message:string;fields?:Record<string,string>};
 
 const REQUIREMENTS=["Age between 18 and 60","Height between 120 and 230 cm","10-digit mobile number","A valid email address","Four photos: front, right, left and back"];
 
-export default function Applications(){
+function ApplicationsForm(){
 const {submit}=useApplications();const [gender,setGender]=useState<G>("Male");const [category,setCategory]=useState("");const [done,setDone]=useState<Application|null>(null);
 const [photos,setPhotos]=useState<PhotoFiles>({});const [photoMissing,setPhotoMissing]=useState(false);const photoSecRef=useRef<HTMLDivElement>(null);
 const photoCount=PHOTO_SIDES.filter(p=>photos[p.side]).length;
 const clearPhotos=()=>{setPhotos({});setPhotoMissing(false)};
-const [sending,setSending]=useState(false);const [submitError,setSubmitError]=useState<SubmitError|null>(null);const errRef=useRef<HTMLDivElement>(null);
+const [sending,setSending]=useState(false);const [submitError,setSubmitError]=useState<SubmitError|null>(null);const errRef=useRef<HTMLDivElement>(null);const idempotencyKeyRef=useRef<string|null>(null);
 /* Free the preview URLs used in the confirmation dialog once it closes. */
 useEffect(()=>{const urls=Object.values(done?.photos||{});return()=>urls.forEach(u=>u&&URL.revokeObjectURL(u))},[done]);
 const cats=APPLICATION_CATEGORIES[gender];
@@ -58,9 +58,13 @@ if(photoCount<4){setPhotoMissing(true);photoSecRef.current?.scrollIntoView({beha
 const form=e.currentTarget;const d=new FormData(form);const s=(k:string)=>String(d.get(k)||"").trim();
 const exp=EXPERIENCE_OPTIONS.find(x=>x.label===s("experience"));
 setSending(true);setSubmitError(null);
+if(!idempotencyKeyRef.current&&typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"){
+idempotencyKeyRef.current=crypto.randomUUID();
+}
 try{
 /* Saved in PostgreSQL with the four photos; the dialog previews the files the applicant just picked. */
-const app=await submit({fullName:s("fullName"),gender,mobile:s("mobile"),email:s("email"),age:+s("age"),address:s("address"),category,experience:s("experience"),expYears:exp?exp.years:0,height:+s("height"),weight:+s("weight")||0,details:s("details")},{...photos});
+const app=await submit({fullName:s("fullName"),gender,mobile:s("mobile"),email:s("email"),age:+s("age"),address:s("address"),category,experience:s("experience"),expYears:exp?exp.years:0,height:+s("height"),weight:+s("weight")||0,details:s("details")},{...photos},idempotencyKeyRef.current??undefined);
+idempotencyKeyRef.current=null;
 const previews:Application["photos"]={};PHOTO_SIDES.forEach(p=>{const f=photos[p.side];if(f)previews[p.side]=URL.createObjectURL(f)});
 setDone({...app,photos:previews});form.reset();setGender("Male");setCategory("");clearPhotos()}
 catch(err){setSubmitError(err instanceof ApiRequestError?{message:err.message,fields:err.fields}:{message:"Your application could not be submitted. Please try again."});
@@ -109,7 +113,7 @@ return(<div className="bg-[#FAF9F6]">
 {/* Step 2 */}
 <div className="mb-5 mt-12 flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#111111] font-display text-[#E6B325] ring-4 ring-[#E6B325]/20">2</span><div><h2 className="text-xl text-[#111111] sm:text-2xl">Application form</h2><p className="text-sm text-[#292929]/70">Fields marked <span className="font-bold text-[#B8860B]">*</span> are required</p></div></div>
 
-<form className="space-y-5" onSubmit={onSubmit} onReset={()=>{setGender("Male");setCategory("");clearPhotos();setSubmitError(null)}} aria-busy={sending}>
+<form className="space-y-5" onSubmit={onSubmit} onReset={()=>{idempotencyKeyRef.current=null;setGender("Male");setCategory("");clearPhotos();setSubmitError(null)}} aria-busy={sending}>
 
 <Section n={1} icon={<IcUser/>} title="Personal details" hint="Enter your name exactly as it appears on your ID proof.">
 <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
@@ -180,3 +184,6 @@ return(<div className="bg-[#FAF9F6]">
 <div className="mt-5 flex flex-col gap-3 sm:flex-row"><Link href="/customer" className={BTN_GOLD}>Back to home</Link><button type="button" className={BTN_LINE} onClick={()=>setDone(null)}>Submit another</button></div></>)}</Modal>
 </section>
 </div>);}
+
+export default function Applications(){
+return(<ApplicationsProvider><ApplicationsForm/></ApplicationsProvider>);}

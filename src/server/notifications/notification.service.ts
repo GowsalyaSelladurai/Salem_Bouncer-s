@@ -327,7 +327,11 @@ export async function dispatchDueNotifications(
   };
 
   summary.parkedExhausted = await notificationRepository.abandonExhausted(env.EMAIL_MAX_ATTEMPTS);
-  summary.expiredRateLimitBucketsRemoved = await deleteExpiredBuckets();
+  try {
+    summary.expiredRateLimitBucketsRemoved = await deleteExpiredBuckets();
+  } catch (error) {
+    log.warn("expired rate-limit bucket cleanup failed", { cause: serializeError(error) });
+  }
 
   const customerAckSummary = {
     processed: 0,

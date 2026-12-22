@@ -34,9 +34,16 @@ function toSummary(row: RepoSummaryRow): AdminBookingSummary {
     eventType: row.eventType,
     eventDate: row.eventDate.toISOString().slice(0, 10),
     endDate: row.endDate ? row.endDate.toISOString().slice(0, 10) : null,
+    startTime: row.startTime,
+    durationLabel: row.durationLabel,
     venue: row.venue,
     staffCount: row.staffCount,
-    quotedAmountInr: row.quotedAmountInr,
+    quotedAmountInr: row.status === "CANCELLED" ? null : row.quotedAmountInr,
+    servicesSummary: row.services.map((s) => s.serviceNameSnapshot),
+    selectedPackageSummary: row.packageSelections.map((p) =>
+      p.quantity > 1 ? `${p.packageNameSnapshot} × ${p.quantity}` : p.packageNameSnapshot,
+    ),
+    selectedStaffSummary: row.staffSelections.map((s) => s.staffProfile?.displayName || s.staffNameSnapshot),
     notificationStatus: row.notificationStatus,
     notificationAttempts: row.notificationAttempts,
   };
@@ -57,29 +64,54 @@ async function toDetail(row: RepoDetailRow): Promise<AdminBookingDetail> {
     }
   }
 
+  const isCancelled = row.status === "CANCELLED";
+
   return {
     ...toSummary(row),
+    quotedAmountInr: isCancelled ? null : row.quotedAmountInr,
     countryIso: row.countryIso,
     countryCallingCode: row.countryCallingCode,
     mobileNumber: row.mobileNumber,
     startTime: row.startTime,
     durationLabel: row.durationLabel,
     notes: row.notes,
-    quotationNotes: row.quotationNotes,
-    quotationSnapshot: (row.quotationSnapshot as AdminBookingQuotationSnapshot | null) ?? null,
+    quotationNotes: isCancelled ? null : row.quotationNotes,
+    quotationSnapshot: isCancelled
+      ? null
+      : ((row.quotationSnapshot as AdminBookingQuotationSnapshot | null) ?? null),
     notificationLastAttemptAt: row.notificationLastAttemptAt?.toISOString() ?? null,
     notificationNextAttemptAt: row.notificationNextAttemptAt?.toISOString() ?? null,
     notificationSentAt: row.notificationSentAt?.toISOString() ?? null,
     notificationLastError: row.notificationLastError,
     services: row.services,
-    staffSelections: row.staffSelections,
+    staffSelections: row.staffSelections.map((s) => {
+      const profile = s.staffProfile;
+      const isStaffMissing = !profile;
+      const isStaffActive = profile ? profile.isActive : false;
+      return {
+        id: s.id,
+        staffProfileId: s.staffProfileId,
+        staffNameSnapshot: profile?.displayName || s.staffNameSnapshot,
+        consultancyPriceSnapshot: s.consultancyPriceSnapshot,
+        staffCode: profile?.code ?? null,
+        serviceCategory: profile?.serviceCategory ?? null,
+        isStaffActive,
+        isStaffMissing,
+      };
+    }),
     packageSelections: row.packageSelections.map((p) => ({
       id: p.id,
+      packageId: p.packageId,
+      packageCode: p.package?.code ?? null,
       packageNameSnapshot: p.packageNameSnapshot,
       quantity: p.quantity,
       unitPriceInrSnapshot: p.unitPriceInrSnapshot,
+      includedStaffCount: p.package?.includedStaffCount ?? null,
+      durationLabel: p.package?.durationLabel ?? null,
+      conditions: p.package?.conditions ?? null,
+      includedServices: p.package?.includedServices?.map((sv) => sv.service.name) ?? [],
     })),
-    packageIncludedStaff: [...includedStaffById.values()],
+    packageIncludedStaff: isCancelled ? [] : [...includedStaffById.values()],
     statusHistory: row.statusHistory.map((h) => ({
       id: h.id,
       fromStatus: h.fromStatus,
@@ -119,6 +151,7 @@ export const bookingAdminService = {
         total: result.totalCount,
         pending: result.pendingCount,
         notificationAttention: result.notificationAttentionCount,
+        byStatus: result.statusCounts,
       },
     };
   },

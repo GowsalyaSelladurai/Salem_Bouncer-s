@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { AdminAuthProvider } from "@/context/AdminAuthContext";
+import { ApplicationsProvider } from "@/context/ApplicationsContext";
 import type { AdminUserProfile } from "@/lib/api/auth-client";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
@@ -21,6 +22,7 @@ export default function AdminLayout({
 
   return (
     <AdminAuthProvider initialAdmin={initialAdmin}>
+      <ApplicationsProvider>
       <div className="fixed inset-0 z-0 h-dvh w-full overflow-hidden bg-[#E5E5E5]">
          {/* HEADER */}
       <div className="relative z-[120] h-[82px]">
@@ -60,7 +62,7 @@ export default function AdminLayout({
         {children}
       </main>
         </div>
-      
+      </ApplicationsProvider>
 
     </AdminAuthProvider>
   );

@@ -2,10 +2,11 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {prisma} from "@/server/db";
 import {Prisma,type ApplicationStatus,type PhotoViewType} from "@prisma/client";
-import {conflict,notFound} from "@/server/http";
+import {conflict,notFound} from "@/server/lib/errors";
 import {experienceYears,type ApplicationInput} from "@/server/validation/application";
 import {removeApplicationFolder,savePhoto,type CheckedPhoto} from "@/server/storage/photoStorage";
 import {toApiApplication,toApiStaff,toSubmitted} from "@/server/mappers";
+import {createAdminNotification} from "@/server/modules/admin-notifications/admin-notification.repository";
 import {generateStaffCode} from "@/server/modules/staff/staff.repository";
 import {referenceNo} from "@/lib/api/types";
 
@@ -16,13 +17,8 @@ const isUnique=(e:unknown)=>e instanceof Prisma.PrismaClientKnownRequestError&&e
 /* ── Customer: submit an application with its four photos ─────────────────── */
 export async function createApplication(input:ApplicationInput,photos:Record<PhotoViewType,CheckedPhoto>){
 const id=randomUUID();
-// 1. Write the four files first (outside the DB), remembering their storage paths.
-const stored:{viewType:PhotoViewType;storagePath:string;mimeType:string;sizeBytes:number;originalName:string}[]=[];
 try{
-for(const view of ["FRONT","RIGHT","LEFT","BACK"] as PhotoViewType[]){const p=photos[view];
-stored.push({viewType:view,storagePath:await savePhoto(id,view,p),mimeType:p.mime,sizeBytes:p.size,originalName:p.originalName});}
-
-// 2. One transaction: duplicate check + application row + four photo rows (all or nothing).
+// One transaction: advisory locks + duplicate check FIRST, then save photos, then insert rows.
 const app=await prisma.$transaction(async tx=>{
 // Serialise concurrent submissions for the same mobile / email so the duplicate check is reliable.
 // Lock by mobile number
@@ -49,16 +45,37 @@ const hiredProfile=hired?null:await tx.staffProfile.findFirst({where:{OR:[{mobil
 if(hired||hiredProfile)throw conflict("You are already part of the Salem Bouncers team with this mobile number or email.");
 const pending=await tx.application.findFirst({where:{status:"PENDING",OR:[{mobileNumber:input.mobile},{email:input.email}]},select:{applicationNo:true}});
 if(pending)throw conflict(`You already have an application under review (${referenceNo(pending.applicationNo)}). Our team will contact you soon.`);
-return tx.application.create({data:{
+
+// Persist photos only after duplicate checks pass.
+const stored:{viewType:PhotoViewType;storagePath:string;mimeType:string;sizeBytes:number;originalName:string}[]=[];
+for(const view of ["FRONT","RIGHT","LEFT","BACK"] as PhotoViewType[]){
+const p=photos[view];
+stored.push({viewType:view,storagePath:await savePhoto(id,view,p),mimeType:p.mime,sizeBytes:p.size,originalName:p.originalName});
+}
+
+const created=await tx.application.create({data:{
 id,fullName:input.fullName,gender:input.gender==="Male"?"MALE":"FEMALE",mobileNumber:input.mobile,email:input.email,age:input.age,
 address:input.address,preferredCategory:input.category,experience:input.experience,experienceYears:experienceYears(input.experience),
 heightCm:input.height,weightKg:input.weight,additionalDetails:input.details,status:"PENDING",
 photos:{create:stored}}});
+const appRef=referenceNo(created.applicationNo);
+await createAdminNotification(tx,{
+type:"APPLICATION_CREATED",
+title:`New application ${appRef}`,
+message:`${input.fullName} applied for ${input.category}.`,
+href:"/admin/hire",
+referenceNumber:appRef,
+});
+return created;
 });
 return toSubmitted(app);
 }catch(e){await removeApplicationFolder(id);throw e}}
 
 /* ── Admin: list / detail ─────────────────────────────────────────────────── */
+export async function countPendingApplications(): Promise<number> {
+  return prisma.application.count({ where: { status: "PENDING" } });
+}
+
 export async function listApplications(f:{status?:ApplicationStatus;gender?:"MALE"|"FEMALE";q?:string}={}){
 const q=f.q?.trim();
 const rows=await prisma.application.findMany({

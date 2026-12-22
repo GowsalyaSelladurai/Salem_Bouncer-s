@@ -1,22 +1,27 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { NextResponse, type NextRequest } from "next/server";
+import { requireAdmin } from "@/server/auth/admin-guard";
+import { prisma } from "@/server/db/prisma";
+import { badRequest, notFound, unsupportedMediaType } from "@/server/lib/errors";
+import { withApiHandler } from "@/server/lib/http";
+import { detectImageMimeFromBytes } from "@/server/modules/staff/staff.admin.schema";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-// Next.js 14 passes params as an object; Next.js 15+ passes a Promise.
-// Awaiting works with both versions.
 type RouteContext = {
-  params: { id: string } | Promise<{ id: string }>;
+  params: Promise<{ id: string }>;
 };
 
-// GET - Return the original image bytes stored in PostgreSQL.
-export async function GET(_request: Request, { params }: RouteContext) {
-  try {
+// GET - Return verified JPEG/PNG/WebP image bytes stored in PostgreSQL (admin-only).
+export async function GET(request: NextRequest, { params }: RouteContext) {
+  return withApiHandler("admin.gallery.image", async (req, { requestId }) => {
+    await requireAdmin(req);
+
     const { id: rawId } = await params;
     const id = Number(rawId);
 
     if (!Number.isSafeInteger(id) || id <= 0) {
-      return NextResponse.json({ error: "Invalid image ID" }, { status: 400 });
+      throw badRequest("Invalid image ID");
     }
 
     const image = await prisma.gallery.findUnique({
@@ -28,23 +33,25 @@ export async function GET(_request: Request, { params }: RouteContext) {
     });
 
     if (!image || !image.imageData) {
-      return NextResponse.json({ error: "Image not found" }, { status: 404 });
+      throw notFound("Image not found");
     }
 
-    const imageBytes = Buffer.from(image.imageData);
-    const contentType = image.mimeType || "application/octet-stream";
+    const imageBytes = new Uint8Array(image.imageData);
+    const verifiedMime = detectImageMimeFromBytes(imageBytes);
+    if (!verifiedMime) {
+      throw unsupportedMediaType();
+    }
 
     return new NextResponse(imageBytes, {
       status: 200,
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": verifiedMime,
         "Content-Length": String(imageBytes.byteLength),
-        "Cache-Control": "public, max-age=3600, must-revalidate",
+        "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+        "X-Request-Id": requestId,
       },
     });
-  } catch (error) {
-    console.error("Gallery image error:", error);
-    return NextResponse.json({ error: "Failed to load image" }, { status: 500 });
-  }
+  })(request);
 }

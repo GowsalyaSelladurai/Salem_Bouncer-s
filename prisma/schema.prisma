@@ -875,3 +875,29 @@ model StaffAttendance {
   @@map("staff_attendance")
 }
 
+// ==============================
+// ADMIN PORTAL NOTIFICATIONS
+// ==============================
+
+enum AdminNotificationType {
+  ENQUIRY_CREATED
+  BOOKING_CREATED
+  APPLICATION_CREATED
+}
+
+model AdminNotification {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type            AdminNotificationType
+  title           String                @db.VarChar(160)
+  message         String                @db.VarChar(500)
+  href            String                @db.VarChar(200)
+  referenceNumber String                @db.VarChar(64)
+  isRead          Boolean               @default(false)
+  readAt          DateTime?             @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([isRead, createdAt(sort: Desc)])
+}
+
+

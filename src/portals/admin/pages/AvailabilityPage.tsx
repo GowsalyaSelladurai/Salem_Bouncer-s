@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { api } from "@/lib/api/client";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity, CalendarDays, CalendarCheck, CalendarClock, CheckCircle2,
@@ -404,27 +405,19 @@ export default function AvailabilityPage() {
       else setLoading(true);
 
       try {
-        const [availabilityRes, assignmentRes] = await Promise.all([
-          fetch("/api/admin/availability", { cache: "no-store" }),
-          fetch("/api/admin/availability/assignments", { cache: "no-store" }),
-        ]);
-
         const [availabilityData, assignmentData] = await Promise.all([
-          availabilityRes.json(),
-          assignmentRes.json(),
+          api<{
+            availability?: Availability[];
+            leaves?: StaffLeave[];
+            staff?: Staff[];
+            bookings?: Booking[];
+          }>("/api/admin/availability"),
+          api<{
+            assignments?: Assignment[];
+            staff?: Staff[];
+            bookings?: Booking[];
+          }>("/api/admin/availability/assignments"),
         ]);
-
-        if (!availabilityRes.ok) {
-          throw new Error(
-            availabilityData.error || "Unable to load availability"
-          );
-        }
-
-        if (!assignmentRes.ok) {
-          throw new Error(
-            assignmentData.error || "Unable to load assignments"
-          );
-        }
 
         setAvailability(
           Array.isArray(availabilityData)
@@ -736,7 +729,7 @@ export default function AvailabilityPage() {
     setSubmitting(true);
 
     try {
-      const response = await fetch("/api/admin/availability", {
+      await api("/api/admin/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -747,12 +740,6 @@ export default function AvailabilityPage() {
           note: availabilityForm.note,
         }),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to save availability");
-      }
 
       notify("Unavailable period saved successfully");
       setShowAvailabilityModal(false);
@@ -815,35 +802,15 @@ export default function AvailabilityPage() {
       // IMPORTANT:
       // One request for all selected staff.
       // Backend gets the real booking date/time and validates availability.
-      const response = await fetch(
-        "/api/admin/availability/assignments",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bookingId: assignmentForm.bookingId,
-            staffIds: selectedStaffIds,
-            notes: assignmentForm.notes.trim() || undefined,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        const conflictMessage = Array.isArray(data.conflicts)
-          ? data.conflicts
-              .map(
-                (conflict: { staffId: string | number; reason: string }) =>
-                  `${getStaffName(staff, conflict.staffId)}: ${conflict.reason}`
-              )
-              .join(", ")
-          : "";
-
-        throw new Error(
-          conflictMessage || data.error || "Unable to assign staff"
-        );
-      }
+      await api("/api/admin/availability/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: assignmentForm.bookingId,
+          staffIds: selectedStaffIds,
+          notes: assignmentForm.notes.trim() || undefined,
+        }),
+      });
 
       notify(`${selectedStaffIds.length} staff member(s) assigned successfully`);
 
@@ -869,20 +836,11 @@ export default function AvailabilityPage() {
     }
 
     try {
-      const response = await fetch(
-        "/api/admin/availability/assignments",
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, action: "remove" }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to remove assignment");
-      }
+      await api("/api/admin/availability/assignments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "remove" }),
+      });
 
       notify("Assignment removed successfully");
       await loadData(true);

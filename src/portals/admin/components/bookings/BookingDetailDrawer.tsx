@@ -11,7 +11,6 @@ import type {
   AdminBookingDetail,
   AdminBookingQuotationSnapshot,
   AdminBookingSummary,
-  BookingCatalogData,
 } from "@/types/booking-api";
 import type { ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
@@ -78,13 +77,15 @@ function Detail({
 
 interface Props {
   summary: AdminBookingSummary | null;
+  initialIntent?: "view" | "assign";
   onClose: () => void;
   /** Called after any change that can affect the list (status, quotation, assignment, notification). */
   onChanged: (notice?: string) => void;
 }
 
-export default function BookingDetailDrawer({ summary, onClose, onChanged }: Props) {
+export default function BookingDetailDrawer({ summary, initialIntent = "view", onClose, onChanged }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const assignmentsSectionRef = useRef<HTMLDivElement>(null);
   // Keep the latest onClose without re-running the focus/scroll-lock effect when the parent re-renders.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -104,41 +105,8 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
   const [quoteDuration, setQuoteDuration] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
 
-  const [catalogPackages, setCatalogPackages] = useState<BookingCatalogData["packages"] | null>(null);
-  const [packagesLoading, setPackagesLoading] = useState(false);
-  const [packagesError, setPackagesError] = useState<string | null>(null);
-
-  const [availabilityData, setAvailabilityData] = useState<AdminBookingAvailabilityData | null>(null);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
-  const [assignmentsData, setAssignmentsData] = useState<AdminBookingAssignmentsData | null>(null);
-  const [assignmentsLoading, setAssignmentsLoading] = useState(false);
-  const [selectedAssignIds, setSelectedAssignIds] = useState<string[]>([]);
-  const [assignNotes, setAssignNotes] = useState("");
-  const [markStaffAssigned, setMarkStaffAssigned] = useState(false);
-  const [replacingItem, setReplacingItem] = useState<AdminBookingAssignmentItem | null>(null);
-  const [replacementStaffId, setReplacementStaffId] = useState("");
-  const [replacementReason, setReplacementReason] = useState("");
-
   const [actionBusy, setActionBusy] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-
-  const loadPackagesIfNeeded = useCallback(async () => {
-    if (catalogPackages !== null || packagesLoading) return;
-    setPackagesLoading(true);
-    setPackagesError(null);
-    try {
-      const res = await fetch("/api/admin/bookings/packages", { cache: "no-store" });
-      const json = (await res.json()) as ApiResponse<{ packages: BookingCatalogData["packages"] }>;
-      if (!res.ok || !json.success) {
-        throw new Error(!json.success ? json.error.message : "Failed to load package catalogue.");
-      }
-      setCatalogPackages(json.data.packages);
-    } catch (err) {
-      setPackagesError(err instanceof Error ? err.message : "Failed to load package catalogue.");
-    } finally {
-      setPackagesLoading(false);
-    }
-  }, [catalogPackages, packagesLoading]);
 
   const syncDetailForms = (row: AdminBookingDetail) => {
     const allowed = ALLOWED_TRANSITIONS[row.status];
@@ -149,9 +117,15 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     const defaultMode: "EXISTING_PACKAGE" | "CUSTOM" =
       row.bookingModel === "PACKAGE" ? (snap?.mode === "CUSTOM" ? "CUSTOM" : "EXISTING_PACKAGE") : "CUSTOM";
     setQuoteMode(defaultMode);
-    setSelectedPackageId(snap?.packageId ?? "");
+    setSelectedPackageId(snap?.packageId ?? row.packageSelections[0]?.packageId ?? "");
     setQuoteAmount(
-      row.quotedAmountInr ? String(row.quotedAmountInr) : snap?.quotedAmountInr ? String(snap.quotedAmountInr) : "",
+      row.quotedAmountInr
+        ? String(row.quotedAmountInr)
+        : snap?.quotedAmountInr
+          ? String(snap.quotedAmountInr)
+          : row.packageSelections[0]?.unitPriceInrSnapshot
+            ? String(row.packageSelections[0].unitPriceInrSnapshot)
+            : "",
     );
     setQuoteServiceDetails(snap?.serviceDetails ?? row.services.map((s) => s.serviceNameSnapshot).join(", "));
     setQuoteStaffDetails(
@@ -170,25 +144,40 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     setQuoteNotes(row.quotationNotes ?? snap?.conditions ?? "");
   };
 
-  const loadAssignments = useCallback(async (bookingId: string) => {
+  const [availabilityData, setAvailabilityData] = useState<AdminBookingAvailabilityData | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [assignmentsData, setAssignmentsData] = useState<AdminBookingAssignmentsData | null>(null);
+  const [assignmentsLoading, setAssignmentsLoading] = useState(false);
+  const [selectedAssignIds, setSelectedAssignIds] = useState<string[]>([]);
+  const [assignNotes, setAssignNotes] = useState("");
+  const [markStaffAssigned, setMarkStaffAssigned] = useState(false);
+  const [replacingItem, setReplacingItem] = useState<AdminBookingAssignmentItem | null>(null);
+  const [replacementStaffId, setReplacementStaffId] = useState("");
+  const [replacementReason, setReplacementReason] = useState("");
+
+  const loadAssignments = useCallback(async (bookingId: string, signal?: AbortSignal) => {
     setAssignmentsLoading(true);
     try {
       const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/assignments`, {
         cache: "no-store",
+        signal,
       });
       const json = (await res.json()) as ApiResponse<AdminBookingAssignmentsData>;
       if (res.ok && json.success) setAssignmentsData(json.data);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
     } finally {
-      setAssignmentsLoading(false);
+      if (!signal?.aborted) setAssignmentsLoading(false);
     }
   }, []);
 
-  const handleCheckAvailability = useCallback(async (bookingId: string) => {
+  const handleCheckAvailability = useCallback(async (bookingId: string, signal?: AbortSignal) => {
     setAvailabilityLoading(true);
     setActionFeedback(null);
     try {
       const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/availability`, {
         cache: "no-store",
+        signal,
       });
       const json = (await res.json()) as ApiResponse<AdminBookingAvailabilityData>;
       if (!res.ok || !json.success) {
@@ -196,18 +185,19 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
       }
       setAvailabilityData(json.data);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setActionFeedback({ kind: "error", text: err instanceof Error ? err.message : "Failed to check availability." });
     } finally {
-      setAvailabilityLoading(false);
+      if (!signal?.aborted) setAvailabilityLoading(false);
     }
   }, []);
 
   // Load a booking whenever a different one is opened.
   const summaryId = summary?.id ?? null;
-  const summaryModel = summary?.bookingModel;
+  const summaryStatus = summary?.status;
   useEffect(() => {
     if (!summaryId) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setDetail(null);
     setDetailError(null);
     setActionFeedback(null);
@@ -220,28 +210,43 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     setReplacementStaffId("");
     setReplacementReason("");
     setDetailLoading(true);
-    if (summaryModel === "PACKAGE") void loadPackagesIfNeeded();
-    void loadAssignments(summaryId);
+    if (summaryStatus !== "CANCELLED") {
+      void loadAssignments(summaryId, controller.signal);
+      if (initialIntent === "assign" && summaryStatus !== "COMPLETED") {
+        void handleCheckAvailability(summaryId, controller.signal);
+      }
+    }
 
     (async () => {
       try {
-        const res = await fetch(`/api/admin/bookings/${encodeURIComponent(summaryId)}`, { cache: "no-store" });
+        const res = await fetch(`/api/admin/bookings/${encodeURIComponent(summaryId)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const json = (await res.json()) as ApiResponse<AdminBookingDetail>;
         if (!res.ok || !json.success) {
           throw new Error(!json.success ? json.error.message : "Failed to load booking details.");
         }
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setDetail(json.data);
         syncDetailForms(json.data);
+        if (initialIntent === "assign" && json.data.status !== "CANCELLED" && json.data.status !== "COMPLETED") {
+          requestAnimationFrame(() => {
+            assignmentsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        }
       } catch (err) {
-        if (!cancelled) setDetailError(err instanceof Error ? err.message : "Failed to load booking details.");
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          setDetailError(err instanceof Error ? err.message : "Failed to load booking details.");
+        }
       } finally {
-        if (!cancelled) setDetailLoading(false);
+        if (!controller.signal.aborted) setDetailLoading(false);
       }
     })();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryId]);
@@ -290,7 +295,10 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     }
   };
 
-  const selectedCatalogPackage = catalogPackages?.find((p) => p.id === selectedPackageId) ?? null;
+  const selectedBookedPackage =
+    detail?.packageSelections.find((p) => p.packageId === selectedPackageId) ??
+    detail?.packageSelections[0] ??
+    null;
 
   const buildDraftSnapshot = (): AdminBookingQuotationSnapshot | null => {
     if (!detail) return null;
@@ -298,23 +306,24 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     const effectiveAmount =
       Number.isFinite(parsedAmount) && parsedAmount > 0
         ? parsedAmount
-        : (detail.quotedAmountInr ?? selectedCatalogPackage?.priceInr ?? 0);
+        : (detail.quotedAmountInr ?? selectedBookedPackage?.unitPriceInrSnapshot ?? 0);
     if (!effectiveAmount || effectiveAmount <= 0) return detail.quotationSnapshot;
 
-    if (detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE" && selectedCatalogPackage) {
+    if (detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE" && selectedBookedPackage) {
+      const includedCount = selectedBookedPackage.includedStaffCount ?? detail.staffCount;
       return {
         mode: "EXISTING_PACKAGE",
-        packageId: selectedCatalogPackage.id,
-        packageCode: selectedCatalogPackage.code,
-        packageName: selectedCatalogPackage.name,
+        packageId: selectedBookedPackage.packageId,
+        packageCode: selectedBookedPackage.packageCode ?? undefined,
+        packageName: selectedBookedPackage.packageNameSnapshot,
         serviceDetails:
-          selectedCatalogPackage.includedServices.map((s) => s.name).join(", ") ||
+          selectedBookedPackage.includedServices?.join(", ") ||
           detail.services.map((s) => s.serviceNameSnapshot).join(", "),
-        staffDetails: `${selectedCatalogPackage.includedStaffCount} included staff`,
-        includedStaffCount: selectedCatalogPackage.includedStaffCount,
-        durationLabel: selectedCatalogPackage.durationLabel,
+        staffDetails: `${includedCount} included staff`,
+        includedStaffCount: includedCount,
+        durationLabel: selectedBookedPackage.durationLabel ?? detail.durationLabel,
         quotedAmountInr: effectiveAmount,
-        conditions: quoteNotes.trim() || selectedCatalogPackage.conditions || undefined,
+        conditions: quoteNotes.trim() || selectedBookedPackage.conditions || undefined,
       };
     }
 
@@ -330,9 +339,9 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
     };
   };
 
-  const handleSelectPackage = (pkg: BookingCatalogData["packages"][number]) => {
-    setSelectedPackageId(pkg.id);
-    setQuoteAmount(String(pkg.priceInr));
+  const handleSelectPackage = (pkg: AdminBookingDetail["packageSelections"][number]) => {
+    setSelectedPackageId(pkg.packageId ?? "");
+    setQuoteAmount(String(pkg.unitPriceInrSnapshot * pkg.quantity));
     setQuoteNotes(pkg.conditions ?? "");
   };
 
@@ -520,11 +529,18 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
       setMarkStaffAssigned(false);
       setActionFeedback({ kind: "ok", text: "Staff assigned successfully." });
       void handleCheckAvailability(detail.id);
-      if (json.data.status !== detail.status) {
+      const refreshedRes = await fetch(`/api/admin/bookings/${encodeURIComponent(detail.id)}`, {
+        cache: "no-store",
+      });
+      const refreshedJson = (await refreshedRes.json()) as ApiResponse<AdminBookingDetail>;
+      if (refreshedRes.ok && refreshedJson.success) {
+        setDetail(refreshedJson.data);
+        syncDetailForms(refreshedJson.data);
+      } else if (json.data.status !== detail.status) {
         setDetail({ ...detail, status: json.data.status });
         syncDetailForms({ ...detail, status: json.data.status });
-        onChanged(`${detail.referenceNumber}: staff assigned.`);
       }
+      onChanged(`${detail.referenceNumber}: staff assigned.`);
     } catch (err) {
       setActionFeedback({ kind: "error", text: err instanceof Error ? err.message : "Failed to assign staff." });
     } finally {
@@ -571,7 +587,8 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
   };
 
   const allowedNext = detail ? ALLOWED_TRANSITIONS[detail.status] : [];
-  const canShare = Boolean(detail && (Number(quoteAmount) > 0 || (detail.quotedAmountInr ?? 0) > 0));
+  const isCancelled = detail?.status === "CANCELLED";
+  const canShare = Boolean(detail && !isCancelled && (Number(quoteAmount) > 0 || (detail.quotedAmountInr ?? 0) > 0));
   const isFinal = detail?.status === "CANCELLED" || detail?.status === "COMPLETED";
   const flowIndex = detail ? FLOW.indexOf(detail.status) : -1;
   /* Package bookings with included staff are staffed by that roster, so it sets the required headcount. */
@@ -581,7 +598,13 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
       : detail.staffCount
     : 0;
   const activeAssignedCount = assignmentsData?.activeAssignments.length ?? 0;
-  const missingAssignmentsCount = Math.max(0, requiredStaffCount - activeAssignedCount);
+  const selectedStaffCount = detail
+    ? detail.bookingModel === "CONSULTANCY"
+      ? detail.staffSelections.length
+      : (detail.packageIncludedStaff?.length ?? 0)
+    : 0;
+  const effectiveStaffedCount = activeAssignedCount > 0 ? activeAssignedCount : selectedStaffCount;
+  const missingAssignmentsCount = Math.max(0, requiredStaffCount - effectiveStaffedCount);
   const isPreApproval =
     detail?.status === "PENDING" || detail?.status === "UNDER_REVIEW" || detail?.status === "QUOTATION_SHARED";
 
@@ -652,6 +675,15 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                 </p>
               )}
 
+              {isCancelled && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+                >
+                  This booking has been cancelled. Staff assignment and quotation workflows are disabled.
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <Detail label="Customer" icon="user">
                   {detail.fullName}
@@ -685,25 +717,43 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                 </Detail>
                 {detail.bookingModel === "CONSULTANCY" ? (
                   <Detail label="Selected staff" wide>
-                    {detail.staffSelections.length > 0
-                      ? detail.staffSelections
-                          .map(
-                            (s) =>
-                              `${s.staffNameSnapshot}${s.consultancyPriceSnapshot ? ` (${inr(s.consultancyPriceSnapshot)})` : ""}`,
-                          )
-                          .join(", ")
-                      : "None selected (admin to assign)"}
+                    {detail.staffSelections.length > 0 ? (
+                      <ul className="space-y-1">
+                        {detail.staffSelections.map((s) => (
+                          <li key={s.id} className="flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {s.staffNameSnapshot}
+                              {s.staffCode ? ` (${s.staffCode})` : ""}
+                              {s.consultancyPriceSnapshot ? ` · ${inr(s.consultancyPriceSnapshot)}` : ""}
+                            </span>
+                            {(s.isStaffMissing || s.isStaffActive === false) && (
+                              <span className="rounded-full bg-[#D6D6D6] px-2 py-0.5 text-[10px] font-semibold text-[#292929]">
+                                Unavailable
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      "None selected (admin to assign)"
+                    )}
                   </Detail>
                 ) : (
-                  <Detail label="Selected packages" wide>
-                    {detail.packageSelections
-                      .map((p) => `${p.packageNameSnapshot} × ${p.quantity} (${inr(p.unitPriceInrSnapshot)})`)
-                      .join(", ")}
-                    {(detail.packageIncludedStaff?.length ?? 0) > 0 && (
-                      <span className="mt-1 block text-xs text-[#292929]">
-                        Included staff:{" "}
-                        {(detail.packageIncludedStaff ?? []).map((st) => `${st.displayName} (${st.code})`).join(", ")}
-                      </span>
+                  <Detail label="Selected package" wide>
+                    {detail.packageSelections.length > 0 ? (
+                      <>
+                        {detail.packageSelections
+                          .map((p) => `${p.packageNameSnapshot} × ${p.quantity} (${inr(p.unitPriceInrSnapshot)})`)
+                          .join(", ")}
+                        {!isCancelled && (detail.packageIncludedStaff?.length ?? 0) > 0 && (
+                          <span className="mt-1 block text-xs text-[#292929]">
+                            Included staff:{" "}
+                            {(detail.packageIncludedStaff ?? []).map((st) => `${st.displayName} (${st.code})`).join(", ")}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      "No package selected"
                     )}
                   </Detail>
                 )}
@@ -792,6 +842,7 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
               </Block>
 
               {/* Quotation */}
+              {!isCancelled && (
               <Block
                 title="Quotation"
                 action={
@@ -799,7 +850,7 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                     <div className="flex rounded-lg border border-[#D6D6D6] p-0.5 text-xs">
                       {(
                         [
-                          ["EXISTING_PACKAGE", "Existing Package"],
+                          ["EXISTING_PACKAGE", "Selected Package"],
                           ["CUSTOM", "Custom Quotation"],
                         ] as const
                       ).map(([mode, label]) => (
@@ -823,12 +874,10 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                 <div className="space-y-2.5">
                   {detail.bookingModel === "PACKAGE" && quoteMode === "EXISTING_PACKAGE" ? (
                     <>
-                      {packagesLoading && <p className="text-xs text-[#292929]">Loading active packages…</p>}
-                      {packagesError && <p className="rounded-lg bg-red-100 p-2 text-xs text-red-800">{packagesError}</p>}
-                      {catalogPackages && catalogPackages.length > 0 && (
-                        <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                          {catalogPackages.map((pkg) => {
-                            const isSelected = pkg.id === selectedPackageId;
+                      {detail.packageSelections.length > 0 ? (
+                        <div className="space-y-2">
+                          {detail.packageSelections.map((pkg) => {
+                            const isSelected = (pkg.packageId ?? "") === selectedPackageId;
                             return (
                               <button
                                 key={pkg.id}
@@ -844,14 +893,16 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                               >
                                 <div className="flex items-center justify-between gap-2 font-semibold text-[#111111]">
                                   <span>
-                                    {pkg.name} <span className="text-[#292929]">({pkg.code})</span>
+                                    {pkg.packageNameSnapshot}
+                                    {pkg.packageCode ? <span className="text-[#292929]"> ({pkg.packageCode})</span> : null}
+                                    {pkg.quantity > 1 ? ` × ${pkg.quantity}` : ""}
                                   </span>
-                                  <span>{inr(pkg.priceInr)}</span>
+                                  <span>{inr(pkg.unitPriceInrSnapshot * pkg.quantity)}</span>
                                 </div>
                                 <p className="mt-1 text-[#292929]">
-                                  {pkg.includedStaffCount} staff · {pkg.durationLabel}
-                                  {pkg.includedServices.length > 0
-                                    ? ` · ${pkg.includedServices.map((s) => s.name).join(", ")}`
+                                  {pkg.includedStaffCount ?? detail.staffCount} staff · {pkg.durationLabel ?? detail.durationLabel}
+                                  {pkg.includedServices && pkg.includedServices.length > 0
+                                    ? ` · ${pkg.includedServices.join(", ")}`
                                     : ""}
                                 </p>
                                 {pkg.conditions && <p className="mt-0.5 text-[#292929]/80">Conditions: {pkg.conditions}</p>}
@@ -859,9 +910,8 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                             );
                           })}
                         </div>
-                      )}
-                      {catalogPackages && catalogPackages.length === 0 && (
-                        <p className="text-xs text-[#292929]">No active packages in catalogue. Switch to Custom Quotation.</p>
+                      ) : (
+                        <p className="text-xs text-[#292929]">No package selected. Switch to Custom Quotation to enter a quote.</p>
                       )}
                       <input
                         type="number"
@@ -976,8 +1026,11 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                   </div>
                 </div>
               </Block>
+              )}
 
               {/* Availability & Staff Assignments */}
+              {!isCancelled && (
+              <div ref={assignmentsSectionRef}>
               <Block
                 title="Availability & Staff Assignments"
                 action={
@@ -1012,7 +1065,9 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                             ? detail.staffSelections.map((sel) => (
                                 <li key={sel.id}>
                                   {sel.staffNameSnapshot}
+                                  {sel.staffCode ? ` (${sel.staffCode})` : ""}
                                   {sel.consultancyPriceSnapshot ? ` (${inr(sel.consultancyPriceSnapshot)})` : ""}
+                                  {(sel.isStaffMissing || sel.isStaffActive === false) ? " — Unavailable" : ""}
                                 </li>
                               ))
                             : (detail.packageIncludedStaff ?? []).map((st) => (
@@ -1027,12 +1082,17 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                     <p className="font-semibold text-[#292929]">
                       Assigned Staff ({activeAssignedCount} / {requiredStaffCount} required)
                     </p>
-                    {assignmentsData && missingAssignmentsCount > 0 && (
-                      <span className="rounded-full bg-[#E6B325] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
-                        {missingAssignmentsCount} missing
+                    {assignmentsData && activeAssignedCount === 0 && selectedStaffCount > 0 && (
+                      <span className="rounded-full border border-[#B8860B] bg-[#E6B325]/20 px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
+                        {selectedStaffCount} selected (pending confirmation)
                       </span>
                     )}
-                    {assignmentsData && missingAssignmentsCount === 0 && requiredStaffCount > 0 && (
+                    {assignmentsData && missingAssignmentsCount > 0 && (
+                      <span className="rounded-full bg-[#E6B325] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
+                        {missingAssignmentsCount} unassigned
+                      </span>
+                    )}
+                    {assignmentsData && activeAssignedCount >= requiredStaffCount && requiredStaffCount > 0 && (
                       <span className="rounded-full bg-[#111111] px-2 py-0.5 text-[11px] font-semibold text-[#E6B325]">
                         Fully staffed
                       </span>
@@ -1243,6 +1303,8 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
                   )}
                 </div>
               </Block>
+              </div>
+              )}
 
               {/* Notification */}
               <Block title="Business Notification" action={<NotifyPill status={detail.notificationStatus} />}>
@@ -1283,7 +1345,7 @@ export default function BookingDetailDrawer({ summary, onClose, onChanged }: Pro
         </div>
 
         {/* Sticky share footer */}
-        {detail && !detailLoading && (
+        {detail && !detailLoading && !isCancelled && (
           <div className="flex shrink-0 flex-col gap-2 border-t border-[#D6D6D6] bg-[#FAF9F6] p-4 sm:flex-row">
             <button type="button" className={cn(BTN_GOLD, "flex-1")} disabled={actionBusy || !canShare} onClick={handleShareWhatsApp}>
               <Icon n="chat" />

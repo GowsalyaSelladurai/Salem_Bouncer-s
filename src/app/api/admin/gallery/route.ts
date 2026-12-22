@@ -1,45 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/server/auth/admin-guard";
+import { prisma } from "@/server/db/prisma";
+import { badRequest, validationError } from "@/server/lib/errors";
+import { readMultipartFormData, withApiHandler } from "@/server/lib/http";
+import { assertAllowedOrigin } from "@/server/lib/request-guards";
+import { detectImageMimeFromBytes } from "@/server/modules/staff/staff.admin.schema";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-// GET: Admin sees all images. Customers see only images belonging to visible
-// AdminGalleryCategory records. Category names are the shared source of truth.
+const ALLOWED_GALLERY_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_GALLERY_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_GALLERY_MULTIPART_BYTES = 25 * 1024 * 1024;
+
+// GET: Admin sees all uploaded images and deleted static-image IDs.
 export async function GET(request: NextRequest) {
-  try {
-    const view = request.nextUrl.searchParams.get("view");
+  return withApiHandler("admin.gallery.list", async (req, { requestId }) => {
+    await requireAdmin(req);
 
-    if (view === "customer") {
-      const [categories, deletedStaticImages] = await Promise.all([
-        prisma.adminGalleryCategory.findMany({
-          where: { isVisible: true },
-          orderBy: { createdAt: "asc" },
-          select: { id: true, name: true },
-        }),
-        prisma.deletedStaticGallery.findMany({ select: { imageId: true } }),
-      ]);
-
-      const categoryNames = categories.map((category) => category.name);
-      const images = categoryNames.length
-        ? await prisma.gallery.findMany({
-            where: { category: { in: categoryNames } },
-            orderBy: { createdAt: "desc" },
-            select: { id: true, title: true, category: true, createdAt: true },
-          })
-        : [];
-
-      return NextResponse.json({
-        categories,
-        images: images.map((image) => ({
-          ...image,
-          url: `/api/admin/gallery/${image.id}/image`,
-          date: image.createdAt.toISOString(),
-        })),
-        deletedStaticIds: deletedStaticImages.map((image) => image.imageId),
-      });
-    }
-
-    // Admin view: all uploaded images and deleted static-image IDs.
     const [images, deletedStaticImages] = await Promise.all([
       prisma.gallery.findMany({
         orderBy: { createdAt: "desc" },
@@ -48,29 +26,39 @@ export async function GET(request: NextRequest) {
       prisma.deletedStaticGallery.findMany({ select: { imageId: true } }),
     ]);
 
-    return NextResponse.json({
-      images: images.map((image) => ({
-        ...image,
-        url: `/api/admin/gallery/${image.id}/image`,
-        date: image.createdAt.toISOString(),
-      })),
-      deletedStaticIds: deletedStaticImages.map((image) => image.imageId),
-    });
-  } catch (error) {
-    console.error("Gallery fetch error:", error);
-    return NextResponse.json({ error: "Failed to fetch gallery images" }, { status: 500 });
-  }
+    return NextResponse.json(
+      {
+        images: images.map((image) => ({
+          ...image,
+          url: `/api/admin/gallery/${image.id}/image`,
+          date: image.createdAt.toISOString(),
+        })),
+        deletedStaticIds: deletedStaticImages.map((image) => image.imageId),
+      },
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Request-Id": requestId,
+        },
+      },
+    );
+  })(request);
 }
 
-// POST: Upload one or more images into an existing admin category.
+// POST: Upload one or more verified JPEG/PNG/WebP images into an existing admin category.
 export async function POST(request: NextRequest) {
-  try {
-    const formData = await request.formData();
+  return withApiHandler("admin.gallery.upload", async (req, { requestId }) => {
+    assertAllowedOrigin(req.headers);
+    await requireAdmin(req);
+
+    const formData = await readMultipartFormData(req, MAX_GALLERY_MULTIPART_BYTES);
     const title = String(formData.get("title") || "Gallery Image").trim();
     const category = String(formData.get("category") || "").trim();
 
     if (!category) {
-      return NextResponse.json({ error: "Please select a category" }, { status: 400 });
+      throw badRequest("Please select a category");
     }
 
     const existingCategory = await prisma.adminGalleryCategory.findUnique({
@@ -79,38 +67,41 @@ export async function POST(request: NextRequest) {
     });
 
     if (!existingCategory) {
-      return NextResponse.json(
-        { error: "Selected category does not exist. Refresh and try again." },
-        { status: 400 }
-      );
+      throw badRequest("Selected category does not exist. Refresh and try again.");
     }
 
     // Support both "file" (Admin old UI) and "files" (multiple upload UI)
-const files = [
-  ...formData.getAll("file"),
-  ...formData.getAll("files"),
-].filter((item): item is File => item instanceof File);
+    const files = [
+      ...formData.getAll("file"),
+      ...formData.getAll("files"),
+    ].filter((item): item is File => item instanceof File);
     if (files.length === 0) {
-      return NextResponse.json({ error: "Please select at least one image" }, { status: 400 });
+      throw badRequest("Please select at least one image");
     }
 
+    const validatedFiles: { data: Buffer; mimeType: "image/jpeg" | "image/png" | "image/webp" }[] = [];
     for (const file of files) {
-      if (!file.type.startsWith("image/")) {
-        return NextResponse.json({ error: "Only image files are allowed" }, { status: 400 });
+      if (!ALLOWED_GALLERY_MIMES.has(file.type)) {
+        throw validationError({ file: "Only JPEG, PNG, and WebP images are allowed." });
       }
-      if (file.size > 10 * 1024 * 1024) {
-        return NextResponse.json({ error: "Each image must be below 10 MB" }, { status: 400 });
+      if (file.size <= 0 || file.size > MAX_GALLERY_FILE_BYTES) {
+        throw validationError({ file: "Each image must be between 1 byte and 10 MB." });
       }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const detectedMime = detectImageMimeFromBytes(bytes);
+      if (!detectedMime || detectedMime !== file.type) {
+        throw validationError({ file: "File contents do not match a valid JPEG, PNG, or WebP image." });
+      }
+      validatedFiles.push({ data: Buffer.from(bytes), mimeType: detectedMime });
     }
 
     const uploaded = await Promise.all(
-      files.map(async (file) => {
-        const imageData = Buffer.from(await file.arrayBuffer());
-        return prisma.gallery.create({
-          data: { title, category: existingCategory.name, imageData, mimeType: file.type },
+      validatedFiles.map((file) =>
+        prisma.gallery.create({
+          data: { title, category: existingCategory.name, imageData: file.data, mimeType: file.mimeType },
           select: { id: true, title: true, category: true, createdAt: true },
-        });
-      })
+        }),
+      ),
     );
 
     return NextResponse.json(
@@ -119,10 +110,14 @@ const files = [
         url: `/api/admin/gallery/${image.id}/image`,
         date: image.createdAt.toISOString(),
       })),
-      { status: 201 }
+      {
+        status: 201,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Request-Id": requestId,
+        },
+      },
     );
-  } catch (error) {
-    console.error("Gallery upload error:", error);
-    return NextResponse.json({ error: "Failed to upload images" }, { status: 500 });
-  }
+  })(request);
 }

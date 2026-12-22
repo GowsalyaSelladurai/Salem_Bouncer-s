@@ -309,6 +309,7 @@ export default function EnquiriesPage() {
 
   const [nextStatus, setNextStatus] = useState<EnquiryStatusValue>("NEW");
   const [savingStatus, setSavingStatus] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -365,6 +366,7 @@ export default function EnquiriesPage() {
 
   const closeDrawer = useCallback(() => {
     setDrawerShown(false);
+    setConfirmCloseOpen(false);
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = setTimeout(() => setSelectedSummary(null), 220);
   }, []);
@@ -401,6 +403,7 @@ export default function EnquiriesPage() {
     setDetail(null);
     setDetailError(null);
     setStatusFeedback(null);
+    setConfirmCloseOpen(false);
     setNextStatus(item.status as EnquiryStatusValue);
     setDetailLoading(true);
 
@@ -421,10 +424,11 @@ export default function EnquiriesPage() {
     }
   };
 
-  const handleStatusUpdate = async () => {
+  const executeStatusUpdate = async () => {
     if (!detail) return;
     setSavingStatus(true);
     setStatusFeedback(null);
+    setConfirmCloseOpen(false);
 
     try {
       const res = await fetch(`/api/admin/enquiries/${encodeURIComponent(detail.id)}`, {
@@ -438,6 +442,7 @@ export default function EnquiriesPage() {
       }
       setDetail(json.data);
       setSelectedSummary(json.data);
+      setNextStatus(json.data.status as EnquiryStatusValue);
       setStatusFeedback({
         kind: "ok",
         text: `Status updated to ${ENQUIRY_STATUS_LABELS[json.data.status as EnquiryStatusValue] ?? json.data.status}.`,
@@ -451,6 +456,15 @@ export default function EnquiriesPage() {
     } finally {
       setSavingStatus(false);
     }
+  };
+
+  const handleStatusUpdate = () => {
+    if (!detail || detail.status === "CLOSED") return;
+    if (nextStatus === "CLOSED") {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    void executeStatusUpdate();
   };
 
   const clearFilters = () => {
@@ -969,20 +983,36 @@ export default function EnquiriesPage() {
 
                   {/* Status update */}
                   <div className="rounded-2xl border border-[#D6D6D6] bg-white p-4 shadow-sm">
-                    <p id="enquiry-status-label" className="text-sm font-bold">Update status</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p id="enquiry-status-label" className="text-sm font-bold">Update status</p>
+                      {detail.status === "CLOSED" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#D6D6D6] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#292929]">
+                          <Icon n="shield" size={12} />
+                          Closed (Permanent)
+                        </span>
+                      )}
+                    </div>
+                    {detail.status === "CLOSED" && (
+                      <p className="mt-2 rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] p-2.5 text-xs font-medium text-[#292929]">
+                        This enquiry is closed. Its status is permanent and cannot be changed or reverted.
+                      </p>
+                    )}
                     <div role="radiogroup" aria-labelledby="enquiry-status-label" className="mt-3 grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
                       {ENQUIRY_STATUSES.map((s) => {
                         const selected = nextStatus === s;
+                        const isClosedLocked = detail.status === "CLOSED";
                         return (
                           <button
                             key={s}
                             type="button"
                             role="radio"
                             aria-checked={selected}
-                            disabled={savingStatus}
-                            onClick={() => setNextStatus(s)}
+                            disabled={savingStatus || isClosedLocked}
+                            onClick={() => {
+                              if (!isClosedLocked) setNextStatus(s);
+                            }}
                             className={cn(
-                              "flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold transition active:scale-95 disabled:opacity-60",
+                              "flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60",
                               FOCUS,
                               selected
                                 ? "border-[#E6B325] bg-[#111111] text-[#E6B325] shadow-md"
@@ -998,11 +1028,41 @@ export default function EnquiriesPage() {
                     <button
                       type="button"
                       className={cn(BTN_GOLD, "mt-3 w-full")}
-                      disabled={savingStatus || nextStatus === detail.status}
-                      onClick={() => void handleStatusUpdate()}
+                      disabled={savingStatus || detail.status === "CLOSED" || nextStatus === detail.status}
+                      onClick={handleStatusUpdate}
                     >
-                      {savingStatus ? "Saving…" : "Save status"}
+                      {savingStatus ? "Saving…" : detail.status === "CLOSED" ? "Status locked (Closed)" : "Save status"}
                     </button>
+                    {confirmCloseOpen && detail.status !== "CLOSED" && (
+                      <div
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="confirm-close-enquiry-title"
+                        className="mt-3 rounded-xl border border-amber-400 bg-amber-50 p-3 text-xs text-[#111111]"
+                      >
+                        <p id="confirm-close-enquiry-title" className="font-semibold text-amber-950">
+                          Are you sure you want to close this enquiry? Once closed, its status cannot be changed or reverted.
+                        </p>
+                        <div className="mt-2.5 flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            className={BTN_OUTLINE}
+                            disabled={savingStatus}
+                            onClick={() => setConfirmCloseOpen(false)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className={BTN_GOLD}
+                            disabled={savingStatus}
+                            onClick={() => void executeStatusUpdate()}
+                          >
+                            Confirm
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {statusFeedback && (
                       <p
                         role="status"

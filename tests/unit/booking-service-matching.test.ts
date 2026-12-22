@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     bookingStaffSelection: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
     booking: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    adminNotification: { create: vi.fn() },
   },
   prisma: {
     $transaction: vi.fn(),

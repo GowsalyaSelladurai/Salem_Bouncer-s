@@ -115,12 +115,16 @@ describe("Phase 2: Public API & Application Security", () => {
 
   it("enforces PostgreSQL-backed rate limiting on POST /api/applications even when IP is missing", async () => {
     const resOk = await applyRoute(
-      new Request("http://localhost/api/applications", {
+      new NextRequest("http://localhost/api/applications", {
         method: "POST",
         body: makeValidApplyForm(),
       }),
     );
     expect(resOk.status).toBe(201);
+    const okJson = await resOk.json();
+    expect(okJson.success).toBe(true);
+    expect(okJson.data.application.referenceNo).toBe("SB-APP-1001");
+    expect(okJson.requestId).toBeTruthy();
     expect(mocks.consumeRateLimit).toHaveBeenCalledWith(
       expect.objectContaining({ key: expect.stringMatching(/^rl:apply:ip:/), limit: 10, windowSeconds: 900 }),
     );
@@ -132,7 +136,7 @@ describe("Phase 2: Public API & Application Security", () => {
       retryAfterSeconds: 120,
     });
     const resLimited = await applyRoute(
-      new Request("http://localhost/api/applications", {
+      new NextRequest("http://localhost/api/applications", {
         method: "POST",
         body: makeValidApplyForm(),
       }),
@@ -144,7 +148,7 @@ describe("Phase 2: Public API & Application Security", () => {
 
   it("rejects oversized multipart uploads and spoofed MIME types on POST /api/applications", async () => {
     const oversized = await applyRoute(
-      new Request("http://localhost/api/applications", {
+      new NextRequest("http://localhost/api/applications", {
         method: "POST",
         headers: {
           "content-type": "multipart/form-data; boundary=----test",
@@ -161,12 +165,40 @@ describe("Phase 2: Public API & Application Security", () => {
       { type: "image/png" },
     );
     const spoofed = await applyRoute(
-      new Request("http://localhost/api/applications", {
+      new NextRequest("http://localhost/api/applications", {
         method: "POST",
         body: makeValidApplyForm(fakeSvg),
       }),
     );
     expect(spoofed.status).toBe(400);
+    expect(mocks.createApplication).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing and mismatched Origin in production on POST /api/applications", async () => {
+    mocks.getEnv.mockReturnValue({
+      NODE_ENV: "production",
+      CLIENT_IP_HEADER: "x-forwarded-for",
+      TRUSTED_PROXY_HOPS: 1,
+      RATE_LIMIT_HASH_SECRET: "test-secret-key-at-least-32-chars-long",
+      ALLOWED_ORIGINS: ["https://salembouncers.com"],
+    });
+
+    const missingOrigin = await applyRoute(
+      new NextRequest("http://localhost/api/applications", {
+        method: "POST",
+        body: makeValidApplyForm(),
+      }),
+    );
+    expect(missingOrigin.status).toBe(403);
+
+    const mismatchedOrigin = await applyRoute(
+      new NextRequest("http://localhost/api/applications", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+        body: makeValidApplyForm(),
+      }),
+    );
+    expect(mismatchedOrigin.status).toBe(403);
     expect(mocks.createApplication).not.toHaveBeenCalled();
   });
 
@@ -202,11 +234,9 @@ describe("Phase 2: Public API & Application Security", () => {
   });
 
   it("enforces active admin + sessionVersion revocation and origin protection on admin application routes", async () => {
-    mocks.cookies.mockResolvedValue({ get: () => undefined });
-    const unauth = await adminAppsListRoute(new Request("http://localhost/api/admin/applications"));
+    const unauth = await adminAppsListRoute(new NextRequest("http://localhost/api/admin/applications"));
     expect(unauth.status).toBe(401);
 
-    mocks.cookies.mockResolvedValue({ get: () => ({ value: "valid-token" }) });
     mocks.verifySession.mockResolvedValue({
       sub: ADMIN_ID,
       email: "admin@salembouncers.com",
@@ -222,7 +252,11 @@ describe("Phase 2: Public API & Application Security", () => {
       isActive: false,
       sessionVersion: 2,
     });
-    const inactive = await adminAppsListRoute(new Request("http://localhost/api/admin/applications"));
+    const inactive = await adminAppsListRoute(
+      new NextRequest("http://localhost/api/admin/applications", {
+        headers: { cookie: "sb_admin_session=valid-token" },
+      }),
+    );
     expect(inactive.status).toBe(401);
 
     mocks.userFindUnique.mockResolvedValueOnce({
@@ -233,23 +267,47 @@ describe("Phase 2: Public API & Application Security", () => {
       isActive: true,
       sessionVersion: 3, // revoked sessionVersion
     });
-    const revoked = await adminAppsListRoute(new Request("http://localhost/api/admin/applications"));
+    const revoked = await adminAppsListRoute(
+      new NextRequest("http://localhost/api/admin/applications", {
+        headers: { cookie: "sb_admin_session=valid-token" },
+      }),
+    );
     expect(revoked.status).toBe(401);
+
+    // Authorized request returns standardized envelope
+    mocks.userFindUnique.mockResolvedValueOnce({
+      id: ADMIN_ID,
+      email: "admin@salembouncers.com",
+      name: "Admin",
+      role: "ADMIN",
+      isActive: true,
+      sessionVersion: 2,
+    });
+    const authorized = await adminAppsListRoute(
+      new NextRequest("http://localhost/api/admin/applications", {
+        headers: { cookie: "sb_admin_session=valid-token" },
+      }),
+    );
+    expect(authorized.status).toBe(200);
+    const authJson = await authorized.json();
+    expect(authJson.success).toBe(true);
+    expect(authJson.data.applications).toEqual([]);
+    expect(authJson.requestId).toBeTruthy();
 
     // Cross-origin accept/reject rejected with 403
     const crossAccept = await adminAppAcceptRoute(
-      new Request(`http://localhost/api/admin/applications/${APP_ID}/accept`, {
+      new NextRequest(`http://localhost/api/admin/applications/${APP_ID}/accept`, {
         method: "POST",
-        headers: { origin: "https://evil.example" },
+        headers: { origin: "https://evil.example", cookie: "sb_admin_session=valid-token" },
       }),
       { params: Promise.resolve({ id: APP_ID }) },
     );
     expect(crossAccept.status).toBe(403);
 
     const crossReject = await adminAppRejectRoute(
-      new Request(`http://localhost/api/admin/applications/${APP_ID}/reject`, {
+      new NextRequest(`http://localhost/api/admin/applications/${APP_ID}/reject`, {
         method: "POST",
-        headers: { origin: "https://evil.example" },
+        headers: { origin: "https://evil.example", cookie: "sb_admin_session=valid-token" },
       }),
       { params: Promise.resolve({ id: APP_ID }) },
     );

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { createAdminNotification } from "@/server/modules/admin-notifications/admin-notification.repository";
 import { resolveStaffPhotoUrls } from "@/server/modules/staff/staff.repository";
 import { getPackagePhotoUrl } from "@/server/storage/packagePhotoStorage";
 import type { BookingModelValue, BookingStatusValue } from "@/lib/booking-constants";
@@ -81,11 +82,26 @@ const ADMIN_BOOKING_SUMMARY_SELECT = {
   eventType: true,
   eventDate: true,
   endDate: true,
+  startTime: true,
+  durationLabel: true,
   venue: true,
   staffCount: true,
   quotedAmountInr: true,
   notificationStatus: true,
   notificationAttempts: true,
+  services: { select: { serviceNameSnapshot: true } },
+  staffSelections: {
+    select: {
+      staffNameSnapshot: true,
+      staffProfile: { select: { displayName: true } },
+    },
+  },
+  packageSelections: {
+    select: {
+      packageNameSnapshot: true,
+      quantity: true,
+    },
+  },
 } as const;
 
 const ADMIN_BOOKING_DETAIL_SELECT = {
@@ -104,16 +120,41 @@ const ADMIN_BOOKING_DETAIL_SELECT = {
   notificationLastError: true,
   services: { select: { id: true, serviceNameSnapshot: true } },
   staffSelections: {
-    select: { id: true, staffNameSnapshot: true, consultancyPriceSnapshot: true },
+    select: {
+      id: true,
+      staffProfileId: true,
+      staffNameSnapshot: true,
+      consultancyPriceSnapshot: true,
+      staffProfile: {
+        select: {
+          id: true,
+          code: true,
+          displayName: true,
+          serviceCategory: true,
+          isActive: true,
+        },
+      },
+    },
   },
   packageSelections: {
     select: {
       id: true,
+      packageId: true,
       packageNameSnapshot: true,
       quantity: true,
       unitPriceInrSnapshot: true,
       package: {
         select: {
+          id: true,
+          code: true,
+          includedStaffCount: true,
+          durationLabel: true,
+          conditions: true,
+          includedServices: {
+            select: {
+              service: { select: { name: true } },
+            },
+          },
           includedStaff: {
             where: { staffProfile: { isActive: true } },
             select: {
@@ -461,17 +502,28 @@ export const bookingRepository = {
         : Promise.resolve([]),
     ]);
 
-    let availableStaff = staff;
-    if (includeStaff && requestedInterval && staff.length > 0) {
-      const conflicts = await findUnavailableStaffIdsForInterval(
-        prisma,
-        staff.map((st) => st.id),
-        requestedInterval,
-      );
-      availableStaff = staff.filter((st) => !conflicts.has(st.id));
-    }
+    const shouldCheckStaffConflicts = Boolean(
+      includeStaff && requestedInterval && staff.length > 0,
+    );
+    const shouldLoadPackageImages = includePackages && packages.length > 0;
 
-    const packageImageUrls = await Promise.all(packages.map((pkg) => getPackagePhotoUrl(pkg.id)));
+    const [conflicts, packageImageUrls] = await Promise.all([
+      shouldCheckStaffConflicts
+        ? findUnavailableStaffIdsForInterval(
+            prisma,
+            staff.map((st) => st.id),
+            requestedInterval!,
+          )
+        : Promise.resolve(new Map<string, string>()),
+      shouldLoadPackageImages
+        ? Promise.all(packages.map((pkg) => getPackagePhotoUrl(pkg.id)))
+        : Promise.resolve([] as (string | null)[]),
+    ]);
+
+    const availableStaff =
+      shouldCheckStaffConflicts && conflicts.size > 0
+        ? staff.filter((st) => !conflicts.has(st.id))
+        : staff;
 
     return {
       services,
@@ -647,7 +699,7 @@ export const bookingRepository = {
         const referenceNumber = formatBookingReferenceNumber(seqRows[0].n);
 
         // 5. Persist Booking + selections + initial status history atomically.
-        return await tx.booking.create({
+        const createdBooking = await tx.booking.create({
           data: {
             referenceNumber,
             bookingModel: record.bookingModel,
@@ -714,6 +766,16 @@ export const bookingRepository = {
           },
           select: RECEIPT_SELECT,
         });
+
+        await createAdminNotification(tx, {
+          type: "BOOKING_CREATED",
+          title: `New booking ${referenceNumber}`,
+          message: `${record.fullName} requested ${record.eventType}.`,
+          href: "/admin/bookings",
+          referenceNumber,
+        });
+
+        return createdBooking;
       });
     } catch (error) {
       if (isIdempotencyKeyViolation(error)) throw new DuplicateBookingIdempotencyKeyError();
@@ -758,12 +820,11 @@ export const bookingRepository = {
   },
 
   async listForAdmin(params: AdminBookingListQuery) {
-    const where: Prisma.BookingWhereInput = {};
-    if (params.status) where.status = params.status;
-    if (params.bookingModel) where.bookingModel = params.bookingModel;
-    if (params.notificationStatus) where.notificationStatus = params.notificationStatus;
+    const baseWhere: Prisma.BookingWhereInput = {};
+    if (params.bookingModel) baseWhere.bookingModel = params.bookingModel;
+    if (params.notificationStatus) baseWhere.notificationStatus = params.notificationStatus;
     if (params.q) {
-      where.OR = [
+      baseWhere.OR = [
         { referenceNumber: { contains: params.q, mode: "insensitive" } },
         { fullName: { contains: params.q, mode: "insensitive" } },
         { normalizedPhone: { contains: params.q, mode: "insensitive" } },
@@ -773,8 +834,12 @@ export const bookingRepository = {
       ];
     }
 
+    const where: Prisma.BookingWhereInput = params.status
+      ? { ...baseWhere, status: params.status }
+      : baseWhere;
+
     const skip = (params.page - 1) * params.pageSize;
-    const [items, filteredTotal, totalCount, pendingCount, notificationAttentionCount] =
+    const [items, filteredTotal, totalCount, pendingCount, notificationAttentionCount, groupedStatusRows] =
       await prisma.$transaction([
         prisma.booking.findMany({
           where,
@@ -787,9 +852,38 @@ export const bookingRepository = {
         prisma.booking.count(),
         prisma.booking.count({ where: { status: "PENDING" } }),
         prisma.booking.count({ where: { notificationStatus: { in: ["FAILED", "ABANDONED"] } } }),
+        prisma.booking.groupBy({
+          by: ["status"],
+          where: baseWhere,
+          orderBy: { status: "asc" },
+          _count: { _all: true },
+        }),
       ]);
 
-    return { items, filteredTotal, totalCount, pendingCount, notificationAttentionCount };
+    const statusCounts: Record<BookingStatusValue, number> = {
+      PENDING: 0,
+      UNDER_REVIEW: 0,
+      QUOTATION_SHARED: 0,
+      CONFIRMED: 0,
+      STAFF_ASSIGNED: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    };
+    for (const row of groupedStatusRows ?? []) {
+      const countObj = row._count;
+      if (countObj && typeof countObj === "object" && "_all" in countObj) {
+        statusCounts[row.status] = Number(countObj._all ?? 0);
+      }
+    }
+
+    return {
+      items,
+      filteredTotal,
+      totalCount,
+      pendingCount,
+      notificationAttentionCount,
+      statusCounts,
+    };
   },
 
   async listActivePackagesForAdmin() {

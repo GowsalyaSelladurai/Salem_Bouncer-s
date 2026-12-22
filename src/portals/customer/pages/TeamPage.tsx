@@ -1,13 +1,9 @@
 
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { SERVICES, STAFF } from "@/data/mock";
-import type { Staff } from "@/types";
-import Modal from "@/components/shared/Modal";
-import { inr } from "@/utils/format";
 
 import TeamStaffCard from "../components/TeamStaffCard";
 import SmokeCursor from "../components/SmokeCursor";
@@ -36,7 +32,6 @@ const INIT: F = {
 
 export default function Team() {
   const [f, setF] = useState<F>(INIT);
-  const [sel, setSel] = useState<Staff | null>(null);
 
   const set = <K extends keyof F>(k: K, v: F[K]) => {
     setF((previous) => ({
@@ -221,7 +216,6 @@ export default function Team() {
                   <TeamStaffCard
                     key={s.id}
                     s={s}
-                    onView={setSel}
                   />
                 ))}
               </div>
@@ -248,56 +242,6 @@ export default function Team() {
             </div>
           </div>
         </div>
-
-        {/* STAFF DETAILS MODAL */}
-        <Modal
-          open={!!sel}
-          onClose={() => setSel(null)}
-          title={sel?.name}
-        >
-          {sel && (
-            <>
-              <p className="text-stone-500">
-                {sel.service} · {sel.model}
-              </p>
-
-              <div className="my-3 grid grid-cols-2 gap-2 text-sm">
-                {(
-                  [
-                    ["Gender", sel.gender],
-                    ["Height", `${sel.height} cm`],
-                    ["Weight", `${sel.weight} kg`],
-                    ["Experience", `${sel.exp} years`],
-                    ["Specialization", sel.spec],
-                    ["Languages", sel.lang],
-                    ["Location", sel.loc],
-                    ["Price", `${inr(sel.price)} / event`],
-                  ] as string[][]
-                ).map(([k, v]) => (
-                  <div
-                    key={k}
-                    className="rounded-lg border border-[#B8860B]/20 bg-[#F3EBDD] p-2"
-                  >
-                    <span className="mb-1 block text-xs text-stone-500">
-                      {k}
-                    </span>
-
-                    <span className="font-semibold text-neutral-800">
-                      {v}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <Link
-                href={`/customer/booking?staff=${encodeURIComponent(sel.name)}`}
-                className="btn block text-center"
-              >
-                Book {sel.name}
-              </Link>
-            </>
-          )}
-        </Modal>
       </section>
 
       {/* 04 — OUR SPECIALIZATIONS */}

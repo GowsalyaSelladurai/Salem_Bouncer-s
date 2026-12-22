@@ -11,6 +11,9 @@ const nextConfig = {
   outputFileTracingRoot: rootDir,
   // Keep native / server-only packages out of the bundle.
   serverExternalPackages: ["@prisma/client", "prisma", "nodemailer"],
+  experimental: {
+    optimizePackageImports: ["lucide-react", "react-icons", "framer-motion"],
+  },
   async headers() {
     return [
       {

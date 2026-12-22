@@ -1,15 +1,45 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import { BOOKINGS } from "@/data/mock";
 import StatusBadge from "@/portals/admin/components/StatusBadge";
-import BookingParticleChart from "@/portals/admin/components/BookingParticleChart";
-import HoloCard from "@/portals/admin/components/HoloCard";
-import PixelCard from "@/portals/admin/components/PixelCard";
-import GhostFibers from "@/portals/admin/components/GhostFibers";
 
-import { motion } from "framer-motion";
 import { useState } from "react";
+
+const HoloCard = dynamic(
+  () => import("@/portals/admin/components/HoloCard"),
+  {
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="h-full min-h-[195px] rounded-2xl border border-[#e6b325]/25 bg-[#111111]/80"
+      />
+    ),
+  },
+);
+
+const PixelCard = dynamic(
+  () => import("@/portals/admin/components/PixelCard"),
+  {
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="min-h-[82px] rounded-2xl border border-[#e6b325]/20 bg-[#111111]/75"
+      />
+    ),
+  },
+);
+
+const GhostFibers = dynamic(
+  () => import("@/portals/admin/components/GhostFibers"),
+  { ssr: false },
+);
+
+const BookingParticleChart = dynamic(
+  () => import("@/portals/admin/components/BookingParticleChart"),
+  { ssr: false },
+);
 
 const stats = [
   { label: "Total Enquiries", value: 48, change: "+12.5%", icon: "✦", color: "amber" },
@@ -384,7 +414,7 @@ function GlowCard({
   const [position, setPosition] = useState({ x: 50, y: 50 });
 
   return (
-    <motion.div
+    <div
       onMouseMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
 
@@ -399,7 +429,7 @@ function GlowCard({
       }}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -410,31 +440,23 @@ function GlowCard({
 function HeroShield() {
   return (
     <div className="relative mx-auto flex h-[270px] w-[270px] items-center justify-center sm:h-[320px] sm:w-[320px]">
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 35, repeat: Infinity, ease: "linear" }}
-        className="absolute inset-2 rounded-full border border-dashed border-[#e6b325]/25"
+      <div
+        className="sb-dash-spin absolute inset-2 rounded-full border border-dashed border-[#e6b325]/25"
       />
 
-      <motion.div
-        animate={{ rotate: -360 }}
-        transition={{ duration: 45, repeat: Infinity, ease: "linear" }}
-        className="absolute inset-7 rounded-full border border-[#e6b325]/15"
+      <div
+        className="sb-dash-spin-rev absolute inset-7 rounded-full border border-[#e6b325]/15"
       >
         <span className="absolute -top-1 left-1/2 h-2 w-2 rounded-full bg-[#ffe28a] shadow-[0_0_15px_#e6b325]" />
         <span className="absolute bottom-8 right-1 h-1.5 w-1.5 rounded-full bg-[#e6b325] shadow-[0_0_12px_#e6b325]" />
-      </motion.div>
+      </div>
 
-      <motion.div
-        animate={{ scale: [0.9, 1.12, 0.9], opacity: [0.25, 0.5, 0.25] }}
-        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute h-48 w-48 rounded-full bg-[#e6b325]/20 blur-[65px] sm:h-60 sm:w-60"
+      <div
+        className="sb-dash-pulse-glow absolute h-48 w-48 rounded-full bg-[#e6b325]/20 blur-[65px] sm:h-60 sm:w-60"
       />
 
-      <motion.div
-        animate={{ y: [0, -8, 0] }}
-        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-        className="relative z-10 flex h-44 w-44 items-center justify-center sm:h-52 sm:w-52"
+      <div
+        className="sb-dash-float-y relative z-10 flex h-44 w-44 items-center justify-center sm:h-52 sm:w-52"
       >
         <svg
           viewBox="0 0 220 240"
@@ -496,12 +518,10 @@ function HeroShield() {
 
           <circle cx="110" cy="111" r="62" stroke="#e6b325" strokeOpacity=".12" />
         </svg>
-      </motion.div>
+      </div>
 
-      <motion.div
-        animate={{ x: [0, 5, 0], y: [0, -5, 0] }}
-        transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute right-0 top-10 rounded-xl border border-[#e6b325]/25 bg-[#111]/90 px-3 py-2 shadow-xl backdrop-blur-xl sm:-right-3"
+      <div
+        className="sb-dash-float-ne absolute right-0 top-10 rounded-xl border border-[#e6b325]/25 bg-[#111]/90 px-3 py-2 shadow-xl backdrop-blur-xl sm:-right-3"
       >
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-[#e6b325] shadow-[0_0_8px_#e6b325]" />
@@ -509,17 +529,15 @@ function HeroShield() {
             Protection
           </span>
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        animate={{ x: [0, -5, 0], y: [0, 5, 0] }}
-        transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute bottom-12 left-0 rounded-xl border border-white/10 bg-[#111]/90 px-3 py-2 shadow-xl backdrop-blur-xl sm:-left-4"
+      <div
+        className="sb-dash-float-sw absolute bottom-12 left-0 rounded-xl border border-white/10 bg-[#111]/90 px-3 py-2 shadow-xl backdrop-blur-xl sm:-left-4"
       >
         <span className="text-[9px] font-semibold uppercase tracking-widest text-stone-300">
           Security Control
         </span>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -533,47 +551,70 @@ export default function Dashboard() {
 
   return (
     <div className="relative w-full min-h-0 space-y-7 overflow-visible text-white">
+      <style>{`
+        @keyframes sbDashSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes sbDashSpinRev { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+        @keyframes sbDashPulseGlow { 0%, 100% { transform: scale(0.9); opacity: 0.25; } 50% { transform: scale(1.12); opacity: 0.5; } }
+        @keyframes sbDashFloatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+        @keyframes sbDashFloatNe { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(5px, -5px); } }
+        @keyframes sbDashFloatSw { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-5px, 5px); } }
+        @keyframes sbDashAmbientA { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(50px, 35px); } }
+        @keyframes sbDashAmbientB { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-45px, 40px); } }
+        @keyframes sbDashShimmer { from { transform: translateX(-120%) skewX(-25deg); } to { transform: translateX(220%) skewX(-25deg); } }
+        @keyframes sbDashFadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes sbDashFadeLeft { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes sbDashFadeRight { from { opacity: 0; transform: translateX(15px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes sbDashScaleIn { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+        .sb-dash-spin { animation: sbDashSpin 35s linear infinite; }
+        .sb-dash-spin-rev { animation: sbDashSpinRev 45s linear infinite; }
+        .sb-dash-pulse-glow { animation: sbDashPulseGlow 4s ease-in-out infinite; }
+        .sb-dash-float-y { animation: sbDashFloatY 4s ease-in-out infinite; }
+        .sb-dash-float-ne { animation: sbDashFloatNe 5s ease-in-out infinite; }
+        .sb-dash-float-sw { animation: sbDashFloatSw 5.5s ease-in-out infinite; }
+        .sb-dash-ambient-a { animation: sbDashAmbientA 14s ease-in-out infinite; }
+        .sb-dash-ambient-b { animation: sbDashAmbientB 17s ease-in-out infinite; }
+        .sb-dash-shimmer { animation: sbDashShimmer 8s linear infinite; }
+        .sb-dash-fade-up { animation: sbDashFadeUp 0.65s ease-out both; }
+        .sb-dash-fade-left { animation: sbDashFadeLeft 0.55s ease-out both; }
+        .sb-dash-fade-right { animation: sbDashFadeRight 0.5s ease-out both; }
+        .sb-dash-scale-in { animation: sbDashScaleIn 0.6s ease-out both; }
+        @media (prefers-reduced-motion: reduce) {
+          .sb-dash-spin, .sb-dash-spin-rev, .sb-dash-pulse-glow, .sb-dash-float-y,
+          .sb-dash-float-ne, .sb-dash-float-sw, .sb-dash-ambient-a, .sb-dash-ambient-b,
+          .sb-dash-shimmer, .sb-dash-fade-up, .sb-dash-fade-left, .sb-dash-fade-right,
+          .sb-dash-scale-in { animation: none !important; opacity: 1 !important; transform: none !important; }
+        }
+      `}</style>
       {/* AMBIENT BACKGROUND */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <motion.div
-          animate={{ x: [0, 50, 0], y: [0, 35, 0] }}
-          transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -right-40 -top-40 h-[450px] w-[450px] rounded-full bg-[#e6b325]/[0.055] blur-[110px]"
+        <div
+          className="sb-dash-ambient-a absolute -right-40 -top-40 h-[450px] w-[450px] rounded-full bg-[#e6b325]/[0.055] blur-[110px]"
         />
 
-        <motion.div
-          animate={{ x: [0, -45, 0], y: [0, 40, 0] }}
-          transition={{ duration: 17, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -bottom-40 left-0 h-[400px] w-[400px] rounded-full bg-amber-500/[0.035] blur-[110px]"
+        <div
+          className="sb-dash-ambient-b absolute -bottom-40 left-0 h-[400px] w-[400px] rounded-full bg-amber-500/[0.035] blur-[110px]"
         />
       </div>
 
       {/* PREMIUM COMMAND CENTRE HERO */}
-      <motion.section
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.85, ease: "easeOut" }}
-        className="group relative isolate min-h-[390px] overflow-hidden rounded-[28px] border border-[#e6b325]/25 bg-[#101010] shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:min-h-[420px]"
+      <section
+        className="sb-dash-fade-up group relative isolate min-h-[390px] overflow-hidden rounded-[28px] border border-[#e6b325]/25 bg-[#101010] shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:min-h-[420px]"
       >
         <HeroCommandGrid />
 
         <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_15%_10%,rgba(230,179,37,0.12),transparent_42%),radial-gradient(ellipse_at_90%_80%,rgba(230,179,37,0.10),transparent_38%)]" />
 
-        <motion.div
-          animate={{ x: ["-120%", "220%"] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-          className="pointer-events-none absolute inset-y-0 z-[2] w-1/3 skew-x-[-25deg] bg-gradient-to-r from-transparent via-white/[0.045] to-transparent"
+        <div
+          className="sb-dash-shimmer pointer-events-none absolute inset-y-0 z-[2] w-1/3 bg-gradient-to-r from-transparent via-white/[0.045] to-transparent"
         />
 
         <div className="absolute left-0 right-0 top-0 z-[3] h-px bg-gradient-to-r from-transparent via-[#ffe28a] to-transparent opacity-80" />
 
         <div className="relative z-10 grid min-h-[390px] items-center gap-5 px-6 py-8 sm:min-h-[420px] sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:px-12">
           <div className="relative z-20 max-w-2xl">
-            <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.2, duration: 0.6 }}
-              className="mb-6 inline-flex items-center gap-3 rounded-full border border-[#e6b325]/25 bg-[#e6b325]/[0.07] px-4 py-2"
+            <div
+              style={{ animationDelay: "0.2s" }}
+              className="sb-dash-fade-left mb-6 inline-flex items-center gap-3 rounded-full border border-[#e6b325]/25 bg-[#e6b325]/[0.07] px-4 py-2"
             >
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e6b325] opacity-60" />
@@ -583,72 +624,58 @@ export default function Dashboard() {
               <span className="text-[9px] font-bold uppercase tracking-[0.24em] text-[#f3d77e] sm:text-[10px]">
                 Salem Bouncers · Admin Console
               </span>
-            </motion.div>
+            </div>
 
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="mb-3 text-xs font-medium uppercase tracking-[0.28em] text-stone-500"
+            <p
+              style={{ animationDelay: "0.3s" }}
+              className="sb-dash-fade-up mb-3 text-xs font-medium uppercase tracking-[0.28em] text-stone-500"
             >
               Welcome to your command centre
-            </motion.p>
+            </p>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4, duration: 0.7 }}
-              className="font-display text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[58px]"
+            <h1
+              style={{ animationDelay: "0.4s" }}
+              className="sb-dash-fade-up font-display text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[58px]"
             >
               Command
               <span className="block bg-gradient-to-r from-[#fff2b7] via-[#e6b325] to-[#a87511] bg-clip-text pb-2 text-transparent">
                 Every Detail.
               </span>
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.55, duration: 0.6 }}
-              className="mt-4 max-w-lg text-sm leading-7 text-stone-400 sm:text-base"
+            <p
+              style={{ animationDelay: "0.55s" }}
+              className="sb-dash-fade-up mt-4 max-w-lg text-sm leading-7 text-stone-400 sm:text-base"
             >
               Your central workspace for managing bookings, coordinating your
               security team and overseeing every event with confidence.
-            </motion.p>
+            </p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.7, duration: 0.6 }}
-              className="mt-7 flex flex-wrap gap-3"
+            <div
+              style={{ animationDelay: "0.7s" }}
+              className="sb-dash-fade-up mt-7 flex flex-wrap gap-3"
             >
-              <motion.a
+              <a
                 href="/admin/bookings"
-                whileHover={{ y: -3, scale: 1.025 }}
-                whileTap={{ scale: 0.97 }}
-                className="group/button relative inline-flex items-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-[#f4d77c] via-[#e6b325] to-[#bd891a] px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#17130a] shadow-[0_8px_30px_rgba(230,179,37,0.18)] transition-shadow hover:shadow-[0_8px_35px_rgba(230,179,37,0.35)]"
+                className="group/button relative inline-flex items-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-[#f4d77c] via-[#e6b325] to-[#bd891a] px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#17130a] shadow-[0_8px_30px_rgba(230,179,37,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.025] hover:shadow-[0_8px_35px_rgba(230,179,37,0.35)] active:scale-[0.97]"
               >
                 <span className="absolute inset-0 translate-x-[-120%] skew-x-[-20deg] bg-white/30 transition-transform duration-700 group-hover/button:translate-x-[120%]" />
                 <span className="relative">Manage Bookings</span>
                 <span className="relative text-base">↗</span>
-              </motion.a>
+              </a>
 
-              <motion.a
+              <a
                 href="/admin/staff"
-                whileHover={{ y: -3, scale: 1.025 }}
-                whileTap={{ scale: 0.97 }}
-                className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.035] px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-stone-200 backdrop-blur-md transition-all hover:border-[#e6b325]/50 hover:bg-[#e6b325]/[0.08] hover:text-[#f5d77e]"
+                className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.035] px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-stone-200 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.025] hover:border-[#e6b325]/50 hover:bg-[#e6b325]/[0.08] hover:text-[#f5d77e] active:scale-[0.97]"
               >
                 Manage Staff
                 <span className="text-base">→</span>
-              </motion.a>
-            </motion.div>
+              </a>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.9 }}
-              className="mt-8 flex flex-wrap gap-x-5 gap-y-3"
+            <div
+              style={{ animationDelay: "0.9s" }}
+              className="sb-dash-fade-up mt-8 flex flex-wrap gap-x-5 gap-y-3"
             >
               {["Bookings", "Team Coordination", "Event Management"].map((item) => (
                 <div key={item} className="flex items-center gap-2">
@@ -658,22 +685,18 @@ export default function Dashboard() {
                   </span>
                 </div>
               ))}
-            </motion.div>
+            </div>
           </div>
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.85, x: 20 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
-            transition={{ delay: 0.35, duration: 0.9, ease: "easeOut" }}
-            className="relative mx-auto flex w-full max-w-[390px] items-center justify-center"
+          <div
+            style={{ animationDelay: "0.35s" }}
+            className="sb-dash-scale-in relative mx-auto flex w-full max-w-[390px] items-center justify-center"
           >
             <HeroShield />
 
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1 }}
-              className="absolute -bottom-1 left-1/2 w-[220px] -translate-x-1/2 rounded-xl border border-white/10 bg-black/65 px-4 py-3 text-center shadow-2xl backdrop-blur-xl"
+            <div
+              style={{ animationDelay: "1s" }}
+              className="sb-dash-fade-up absolute -bottom-1 left-1/2 w-[220px] -translate-x-1/2 rounded-xl border border-white/10 bg-black/65 px-4 py-3 text-center shadow-2xl backdrop-blur-xl"
             >
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-stone-500">
                 Salem Bouncers
@@ -681,12 +704,12 @@ export default function Dashboard() {
               <p className="mt-1 text-xs font-semibold tracking-wide text-[#f1d47a]">
                 Security Management
               </p>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         </div>
 
         <div className="absolute bottom-0 left-0 z-10 h-[2px] w-full bg-gradient-to-r from-transparent via-[#e6b325]/70 to-transparent" />
-      </motion.section>
+      </section>
 
       {/* BUSINESS OVERVIEW - ORIGINAL HOLO EFFECT + CLEAR TEXT */}
       <section>
@@ -707,12 +730,10 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {stats.map((stat, index) => (
-            <motion.div
+            <div
               key={stat.label}
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.09, duration: 0.5 }}
-              className="h-full"
+              style={{ animationDelay: `${index * 0.09}s` }}
+              className="sb-dash-fade-up h-full"
             >
               <HoloCard className="h-full min-h-[195px]">
                 <div className="relative z-10 flex h-full min-h-[195px] flex-col justify-between p-5">
@@ -727,14 +748,12 @@ export default function Dashboard() {
                   </div>
 
                   <div>
-                    <motion.p
-                      initial={{ opacity: 0, scale: 0.85 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: 0.25 + index * 0.1 }}
-                      className="mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
+                    <p
+                      style={{ animationDelay: `${0.25 + index * 0.1}s` }}
+                      className="sb-dash-scale-in mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
                     >
                       {stat.value}
-                    </motion.p>
+                    </p>
 
                     <div className="my-4 h-px bg-gradient-to-r from-white/35 via-[#E6B325]/60 to-transparent" />
 
@@ -748,7 +767,7 @@ export default function Dashboard() {
                   </div>
                 </div>
               </HoloCard>
-            </motion.div>
+            </div>
           ))}
         </div>
       </section>
@@ -782,15 +801,11 @@ export default function Dashboard() {
 
           <div className="relative mt-6 space-y-3">
             {shortcuts.map((item, index) => (
-              <motion.a
+              <a
                 key={item.title}
                 href={item.href}
-                initial={{ opacity: 0, x: 15 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.1 }}
-                whileHover={{ x: 5, scale: 1.015 }}
-                whileTap={{ scale: 0.98 }}
-                className="block"
+                style={{ animationDelay: `${index * 0.1}s` }}
+                className="sb-dash-fade-right block transition-transform duration-200 hover:translate-x-1 hover:scale-[1.015] active:scale-[0.98]"
               >
                 <PixelCard className="min-h-[82px]">
                   <div className="flex items-center gap-3 bg-[#111111]/75 p-4 transition-colors duration-300 group-hover/pixel:bg-[#111111]/90">
@@ -813,18 +828,16 @@ export default function Dashboard() {
                     </span>
                   </div>
                 </PixelCard>
-              </motion.a>
+              </a>
             ))}
           </div>
         </GlowCard>
       </section>
 
       {/* LATEST REQUESTS */}
-      <motion.section
-        initial={{ opacity: 0, y: 25 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.3 }}
-        className="group relative isolate overflow-hidden rounded-2xl border border-[#FFB800]/25 bg-[#101010] shadow-[0_15px_55px_rgba(0,0,0,0.25)] transition-all duration-500 hover:border-[#FFB800]/45 hover:shadow-[0_0_40px_rgba(255,184,0,0.09)]"
+      <section
+        style={{ animationDelay: "0.3s" }}
+        className="sb-dash-fade-up group relative isolate overflow-hidden rounded-2xl border border-[#FFB800]/25 bg-[#101010] shadow-[0_15px_55px_rgba(0,0,0,0.25)] transition-all duration-500 hover:border-[#FFB800]/45 hover:shadow-[0_0_40px_rgba(255,184,0,0.09)]"
       >
         <div className="pointer-events-none absolute inset-0 z-0">
           <GhostFibers
@@ -881,12 +894,10 @@ export default function Dashboard() {
 
               <tbody>
                 {latestBookings.map((booking, index) => (
-                  <motion.tr
+                  <tr
                     key={booking.id}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.08 }}
-                    className="border-b border-white/[0.06] bg-[#111111]/35 transition-colors duration-300 hover:bg-[#FFB800]/[0.09]"
+                    style={{ animationDelay: `${index * 0.08}s` }}
+                    className="sb-dash-fade-left border-b border-white/[0.06] bg-[#111111]/35 transition-colors duration-300 hover:bg-[#FFB800]/[0.09]"
                   >
                     <td className="px-5 py-4 text-sm font-semibold text-[#FFE3A0]">
                       {booking.id}
@@ -907,7 +918,7 @@ export default function Dashboard() {
                     <td className="px-5 py-4">
                       <StatusBadge status={booking.status} />
                     </td>
-                  </motion.tr>
+                  </tr>
                 ))}
 
                 {latestBookings.length === 0 && (
@@ -926,7 +937,7 @@ export default function Dashboard() {
         </div>
 
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-px bg-gradient-to-r from-transparent via-[#FFB800]/60 to-transparent" />
-      </motion.section>
+      </section>
 
       {/* FOOTER */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-5 text-[10px] uppercase tracking-[0.15em] text-stone-600">

@@ -1,7 +1,6 @@
 
 import type { Metadata } from "next";
 import "@/styles/globals.css";
-import { ApplicationsProvider } from "@/context/ApplicationsContext";
 import localFont from "next/font/local";
 import { cn } from "@/lib/utils";
 
@@ -126,9 +125,7 @@ export default function RootLayout({
       )}
     >
       <body className={inter.className}>
-        <ApplicationsProvider>
-          {children}
-        </ApplicationsProvider>
+        {children}
       </body>
     </html>
   );
