@@ -14,6 +14,7 @@ export interface Staff {
   loc: string | null;
   price: number;
   model: string;
+  
   hired?: boolean;
   mobile?: string;
   email?: string;

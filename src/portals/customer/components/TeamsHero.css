@@ -11,7 +11,7 @@
   isolation: isolate;
   display: flex;
   align-items: center;
-  background: transparent !important;
+  background : #111111 ! important;
   color: #faf9f6;
 }
 

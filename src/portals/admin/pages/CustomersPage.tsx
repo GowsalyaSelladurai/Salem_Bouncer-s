@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BOOKING_STATUSES,
   BOOKING_STATUS_LABELS,
 } from "@/lib/booking-constants";
 import { formatIstDateTime } from "@/lib/booking-interval";
-import { ENQUIRY_STATUS_LABELS, type EnquiryStatusValue } from "@/lib/enquiry-constants";
+import { ENQUIRY_STATUSES, ENQUIRY_STATUS_LABELS, type EnquiryStatusValue } from "@/lib/enquiry-constants";
 import { StatusPill } from "@/portals/admin/components/bookings/bookingUi";
 import type {
   AdminCustomerDetail,
   AdminCustomerListData,
   AdminCustomerSummary,
 } from "@/types/booking-api";
-import type { ApiResponse } from "@/types/enquiry-api";
+import type { AdminEnquiryListData, AdminEnquirySummary, ApiResponse } from "@/types/enquiry-api";
 import { cn } from "@/utils/cn";
 import { inr } from "@/utils/format";
 
@@ -85,6 +85,7 @@ const PATHS = {
   trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
   hash: "M5 9h14M5 15h14M10 3 8 21M16 3l-2 18",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 8v4l3 2",
+  filter: "M3 5h18l-7 8v6l-4-2v-4z",
   inbox:
     "M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z",
 } as const;
@@ -244,6 +245,409 @@ function SkeletonRows() {
   );
 }
 
+/* ───────────────────────── list sections (Bookings / Enquiries) ───────────────────────── */
+
+function ListSection({
+  id,
+  icon,
+  title,
+  count,
+  children,
+}: {
+  id: string;
+  icon: IconName;
+  title: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-2 bg-[#292929] px-4 py-3 text-[#FAF9F6]">
+        <h2 id={id} className="flex items-center gap-2 !text-xl text-[#FAF9F6]">
+          <Icon n={icon} size={18} className="text-[#E6B325]" />
+          {title}
+        </h2>
+        <span className="rounded-full bg-[#E6B325] px-2.5 py-0.5 text-xs font-bold text-[#111111]">{count}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const TH = "whitespace-nowrap px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#E6B325]";
+const ROW =
+  "group cursor-pointer border-b border-[#D6D6D6]/70 transition last:border-0 odd:bg-white even:bg-[#FAF9F6]/60 hover:bg-[#E6B325]/10";
+const CARD =
+  "relative overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white p-4 transition duration-300 hover:-translate-y-0.5 hover:border-[#B8860B] hover:shadow-lg hover:shadow-[#B8860B]/15";
+
+function DetailsButton({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
+  return (
+    <button type="button" className={BTN_OUTLINE} onClick={onClick}>
+      <Icon n="eye" size={15} />
+      Details
+    </button>
+  );
+}
+
+/** Booking reference(s) of a customer: latest first. undefined = still loading, null = could not be loaded. */
+function RefCell({ refs }: { refs: string[] | null | undefined }) {
+  if (refs === undefined) {
+    return <span className="inline-block h-5 w-20 animate-pulse rounded-md bg-[#D6D6D6]/70" role="status" aria-label="Loading reference" />;
+  }
+  if (refs === null || refs.length === 0) return <span className="text-xs text-[#292929]/60">—</span>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="whitespace-nowrap rounded-md bg-[#292929] px-2 py-1 font-mono text-xs text-[#E6B325]">{refs[0]}</span>
+      {refs.length > 1 && (
+        <span
+          title={refs.join(", ")}
+          className="whitespace-nowrap rounded-md border border-[#B8860B] bg-[#E6B325]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]"
+        >
+          +{refs.length - 1} more
+        </span>
+      )}
+    </div>
+  );
+}
+
+function BookingsList({
+  items,
+  onOpen,
+  refs,
+}: {
+  items: AdminCustomerSummary[];
+  onOpen: (c: AdminCustomerSummary) => void;
+  refs: Record<string, string[] | null>;
+}) {
+  if (items.length === 0) {
+    return <p className="px-4 py-8 text-center text-sm text-[#292929]/70">No bookings match the current search or filters.</p>;
+  }
+  return (
+    <>
+      <div className="hidden overflow-x-auto xl:block">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="bg-[#111111]">
+              {["Customer", "Phone", "Mail", "Reference", "Bookings", "Latest Booking", "Latest Status", ""].map((h, i) => (
+                <th key={i} scope="col" className={TH}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((c) => (
+              <tr key={c.id} onClick={() => onOpen(c)} className={ROW}>
+                <td className="px-4 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={c.fullName} />
+                    <p className="font-semibold text-[#111111]">{c.fullName}</p>
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3.5 text-xs">
+                  <a
+                    href={`tel:${c.normalizedPhone}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
+                  >
+                    {c.normalizedPhone}
+                  </a>
+                </td>
+                <td className="max-w-[14rem] truncate px-4 py-3.5 text-xs">
+                  {c.email ? (
+                    <a
+                      href={`mailto:${c.email}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
+                    >
+                      {c.email}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="px-4 py-3.5">
+                  <RefCell refs={refs[c.id]} />
+                </td>
+                <td className="px-4 py-3.5">
+                  <CountPill value={c.totalBookings} icon="calendar" label="bookings" />
+                </td>
+                <td className="whitespace-nowrap px-4 py-3.5 text-xs text-[#292929]/80">{fmt(c.mostRecentBookingAt)}</td>
+                <td className="px-4 py-3.5 text-xs">{c.latestBookingStatus ? <StatusPill status={c.latestBookingStatus} /> : "—"}</td>
+                <td className="px-4 py-3.5 text-right">
+                  <DetailsButton
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(c);
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid gap-3 p-3 min-[640px]:grid-cols-2 xl:hidden">
+        {items.map((c) => (
+          <article key={c.id} className={CARD}>
+            <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#E6B325] to-[#B8860B]" />
+            <div className="flex items-start justify-between gap-3 pl-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar name={c.fullName} />
+                <div className="min-w-0">
+                  <h3 className="truncate !text-base !normal-case !tracking-normal font-sans font-semibold">{c.fullName}</h3>
+                  <a href={`tel:${c.normalizedPhone}`} className="text-xs font-medium text-[#B8860B] hover:underline">
+                    {c.normalizedPhone}
+                  </a>
+                </div>
+              </div>
+              {c.latestBookingStatus && <StatusPill status={c.latestBookingStatus} />}
+            </div>
+            <div className="mt-3 space-y-1.5 pl-2">
+              <InfoRow icon="mail">
+                {c.email ? (
+                  <a href={`mailto:${c.email}`} className="text-[#B8860B] hover:underline">
+                    {c.email}
+                  </a>
+                ) : (
+                  "No email provided"
+                )}
+              </InfoRow>
+              <InfoRow icon="hash">
+                <RefCell refs={refs[c.id]} />
+              </InfoRow>
+              <InfoRow icon="calendar">Latest booking: {fmt(c.mostRecentBookingAt)}</InfoRow>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3 pl-2">
+              <CountPill value={c.totalBookings} icon="calendar" label="bookings" />
+              <DetailsButton onClick={() => onOpen(c)} />
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Customer id used by /api/admin/customers/[id]: base64url of the normalized phone (same rule as the server). */
+function customerIdFromPhone(phone: string): string {
+  return btoa(phone).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function StatusChips({
+  label,
+  ariaLabel,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  ariaLabel: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="border-b border-[#D6D6D6]/70 bg-[#FAF9F6] px-3 py-3 sm:px-4">
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/70">
+        <Icon n="filter" size={12} className="text-[#B8860B]" />
+        {label}
+      </p>
+      <div role="group" aria-label={ariaLabel} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+        {options.map((o) => {
+          const active = value === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                "whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-95",
+                FOCUS,
+                active
+                  ? "border-[#111111] bg-[#111111] text-[#E6B325] shadow-md"
+                  : "border-[#D6D6D6] bg-white text-[#292929] hover:border-[#B8860B] hover:text-[#B8860B]",
+              )}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Pager({
+  pagination,
+  noun,
+  onPage,
+}: {
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  noun: string;
+  onPage: (page: number) => void;
+}) {
+  if (pagination.totalPages <= 1) return null;
+  const start = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.pageSize + 1;
+  const end = Math.min(pagination.page * pagination.pageSize, pagination.total);
+  return (
+    <nav aria-label={`${noun} pagination`} className="flex flex-col items-center justify-between gap-3 border-t border-[#D6D6D6] bg-white p-3 sm:flex-row sm:px-4">
+      <p className="text-sm text-[#292929]">
+        Showing <strong className="text-[#111111]">{start}–{end}</strong> of{" "}
+        <strong className="text-[#111111]">{pagination.total}</strong> {noun} · Page {pagination.page} of {pagination.totalPages}
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <button type="button" className={BTN_OUTLINE} disabled={pagination.page <= 1} onClick={() => onPage(Math.max(1, pagination.page - 1))} aria-label="Previous page">
+          <Icon n="left" size={15} />
+          <span className="hidden sm:inline">Previous</span>
+        </button>
+        {pageList(pagination.page, pagination.totalPages).map((p, i) =>
+          p === "…" ? (
+            <span key={`gap-${i}`} aria-hidden="true" className="px-1 text-[#292929]/60">…</span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPage(p)}
+              aria-label={`Page ${p}`}
+              aria-current={p === pagination.page ? "page" : undefined}
+              className={cn(
+                "h-9 min-w-9 rounded-lg px-2 text-sm font-semibold transition active:scale-95",
+                FOCUS,
+                p === pagination.page ? "bg-[#111111] text-[#E6B325] shadow-md" : "text-[#292929] hover:bg-[#E6B325]/15 hover:text-[#B8860B]",
+              )}
+            >
+              {p}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          className={BTN_OUTLINE}
+          disabled={pagination.page >= pagination.totalPages}
+          onClick={() => onPage(pagination.page + 1)}
+          aria-label="Next page"
+        >
+          <span className="hidden sm:inline">Next</span>
+          <Icon n="right" size={15} />
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function EnquiriesList({ items, onOpen }: { items: AdminEnquirySummary[]; onOpen: (e: AdminEnquirySummary) => void }) {
+  if (items.length === 0) {
+    return <p className="px-4 py-8 text-center text-sm text-[#292929]/70">No enquiries match the current search or status filter.</p>;
+  }
+  return (
+    <>
+      <div className="hidden overflow-x-auto xl:block">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="bg-[#111111]">
+              {["Customer", "Phone", "Email", "Reference", "Submitted", "Status", ""].map((h, i) => (
+                <th key={i} scope="col" className={TH}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((e) => (
+              <tr key={e.id} onClick={() => onOpen(e)} className={ROW}>
+                <td className="px-4 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={e.fullName} />
+                    <p className="font-semibold text-[#111111]">{e.fullName}</p>
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3.5 text-xs">
+                  <a
+                    href={`tel:${e.normalizedPhone}`}
+                    onClick={(ev) => ev.stopPropagation()}
+                    className="font-medium text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
+                  >
+                    {e.normalizedPhone}
+                  </a>
+                </td>
+                <td className="max-w-[16rem] truncate px-4 py-3.5 text-xs">
+                  {e.email ? (
+                    <a
+                      href={`mailto:${e.email}`}
+                      onClick={(ev) => ev.stopPropagation()}
+                      className="text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
+                    >
+                      {e.email}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3.5">
+                  <span className="rounded-md bg-[#292929] px-2 py-1 font-mono text-xs text-[#E6B325]">{e.referenceNumber}</span>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3.5 text-xs text-[#292929]/80">{formatIstDateTime(new Date(e.submittedAt))}</td>
+                <td className="px-4 py-3.5">
+                  <EnquiryPill status={e.status} />
+                </td>
+                <td className="px-4 py-3.5 text-right">
+                  <DetailsButton
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      onOpen(e);
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid gap-3 p-3 min-[640px]:grid-cols-2 xl:hidden">
+        {items.map((e) => (
+          <article key={e.id} className={CARD}>
+            <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#E6B325] to-[#B8860B]" />
+            <div className="flex items-start justify-between gap-3 pl-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar name={e.fullName} />
+                <div className="min-w-0">
+                  <h3 className="truncate !text-base !normal-case !tracking-normal font-sans font-semibold">{e.fullName}</h3>
+                  <a href={`tel:${e.normalizedPhone}`} className="text-xs font-medium text-[#B8860B] hover:underline">
+                    {e.normalizedPhone}
+                  </a>
+                </div>
+              </div>
+              <EnquiryPill status={e.status} />
+            </div>
+            <div className="mt-3 space-y-1.5 pl-2">
+              <InfoRow icon="mail">
+                {e.email ? (
+                  <a href={`mailto:${e.email}`} className="text-[#B8860B] hover:underline">
+                    {e.email}
+                  </a>
+                ) : (
+                  "No email provided"
+                )}
+              </InfoRow>
+              <InfoRow icon="hash">
+                <span className="font-mono">{e.referenceNumber}</span>
+              </InfoRow>
+              <InfoRow icon="clock">Submitted: {formatIstDateTime(new Date(e.submittedAt))}</InfoRow>
+            </div>
+            <div className="mt-4 flex justify-end pl-2">
+              <DetailsButton onClick={() => onOpen(e)} />
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /* ───────────────────────── page ───────────────────────── */
 
 export default function CustomersPage() {
@@ -260,11 +664,18 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  /* Enquiries table: its own status filter, page and data (GET /api/admin/enquiries), independent of the booking filters. */
+  const [enquiryStatus, setEnquiryStatus] = useState<string>("ALL");
+  const [enquiryPage, setEnquiryPage] = useState(1);
+  const [enquiryData, setEnquiryData] = useState<AdminEnquiryListData | null>(null);
+  const [enquiryLoading, setEnquiryLoading] = useState(true);
+  const [enquiryError, setEnquiryError] = useState<string | null>(null);
+
   const [selected, setSelected] = useState<AdminCustomerSummary | null>(null);
   const [detail, setDetail] = useState<AdminCustomerDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<"bookings" | "enquiries">("bookings");
+  const [expandedBookings, setExpandedBookings] = useState<Set<string>>(() => new Set());
   const [drawerShown, setDrawerShown] = useState(false);
 
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -274,6 +685,7 @@ export default function CustomersPage() {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
       setPage(1);
+      setEnquiryPage(1);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
@@ -319,6 +731,43 @@ export default function CustomersPage() {
     return () => controller.abort();
   }, [loadCustomers]);
 
+  const loadEnquiries = useCallback(
+    async (signal?: AbortSignal) => {
+      setEnquiryLoading(true);
+      setEnquiryError(null);
+      const params = new URLSearchParams({
+        page: String(enquiryPage),
+        pageSize: String(PAGE_SIZE),
+      });
+      if (debouncedSearch) params.set("q", debouncedSearch);
+      if (enquiryStatus !== "ALL") params.set("status", enquiryStatus);
+
+      try {
+        const res = await fetch(`/api/admin/enquiries?${params.toString()}`, {
+          cache: "no-store",
+          signal,
+        });
+        const json = (await res.json()) as ApiResponse<AdminEnquiryListData>;
+        if (!res.ok || !json.success) {
+          throw new Error(!json.success ? json.error.message : "Failed to load enquiries.");
+        }
+        setEnquiryData(json.data);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setEnquiryError(err instanceof Error ? err.message : "Failed to load enquiries.");
+      } finally {
+        if (!signal?.aborted) setEnquiryLoading(false);
+      }
+    },
+    [enquiryPage, debouncedSearch, enquiryStatus],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadEnquiries(controller.signal);
+    return () => controller.abort();
+  }, [loadEnquiries]);
+
   /* Drawer behaviour */
   const drawerOpen = Boolean(selected);
 
@@ -359,7 +808,7 @@ export default function CustomersPage() {
     setSelected(item);
     setDetail(null);
     setDetailError(null);
-    setDetailTab("bookings");
+    setExpandedBookings(new Set());
     setDetailLoading(true);
     try {
       const res = await fetch(`/api/admin/customers/${encodeURIComponent(item.id)}`, {
@@ -377,7 +826,28 @@ export default function CustomersPage() {
     }
   };
 
+  const openEnquiryCustomer = (e: AdminEnquirySummary) => {
+    const existing = (data?.items ?? []).find((c) => c.normalizedPhone === e.normalizedPhone);
+    void openCustomer(
+      existing ?? {
+        id: customerIdFromPhone(e.normalizedPhone),
+        fullName: e.fullName,
+        normalizedPhone: e.normalizedPhone,
+        email: e.email,
+        totalBookings: 0,
+        totalEnquiries: 0,
+        mostRecentBookingAt: null,
+        mostRecentEnquiryAt: e.submittedAt,
+        latestBookingStatus: null,
+        latestActivityAt: e.submittedAt,
+        hasSharedEmailConflict: false,
+      },
+    );
+  };
+
   const clearFilters = () => {
+    setEnquiryStatus("ALL");
+    setEnquiryPage(1);
     setSearchInput("");
     setDebouncedSearch("");
     setStatusFilter("ALL");
@@ -388,16 +858,48 @@ export default function CustomersPage() {
 
   const items = useMemo(() => data?.items ?? [], [data]);
   const pagination = data?.pagination ?? { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 1 };
-  const hasFilters = Boolean(debouncedSearch) || statusFilter !== "ALL" || Boolean(fromDate) || Boolean(toDate);
+  const hasCustomerFilters = Boolean(debouncedSearch) || statusFilter !== "ALL" || Boolean(fromDate) || Boolean(toDate);
+  const hasFilters = hasCustomerFilters || enquiryStatus !== "ALL";
   const initialLoad = loading && !data;
+  /* Bookings table: customers on this page who have bookings. */
+  const bookingItems = useMemo(() => items.filter((c) => c.totalBookings > 0), [items]);
+
+  /* Booking references per listed customer, read from the existing customer-detail API (a few requests at a time). */
+  const [bookingRefs, setBookingRefs] = useState<Record<string, string[] | null>>({});
+  useEffect(() => {
+    if (bookingItems.length === 0) return;
+    const controller = new AbortController();
+    const queue = bookingItems.map((c) => c.id);
+
+    const worker = async () => {
+      while (queue.length > 0 && !controller.signal.aborted) {
+        const id = queue.shift() as string;
+        try {
+          const res = await fetch(`/api/admin/customers/${encodeURIComponent(id)}`, {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          const json = (await res.json()) as ApiResponse<AdminCustomerDetail>;
+          if (!res.ok || !json.success) throw new Error("Failed to load booking references.");
+          const refs = json.data.bookings.map((b) => b.referenceNumber);
+          if (!controller.signal.aborted) setBookingRefs((prev) => ({ ...prev, [id]: refs }));
+        } catch {
+          if (controller.signal.aborted) return;
+          /* Keep a previously loaded value; otherwise mark as unavailable. */
+          setBookingRefs((prev) => (id in prev ? prev : { ...prev, [id]: null }));
+        }
+      }
+    };
+
+    void Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
+    return () => controller.abort();
+  }, [bookingItems]);
 
   /* Page-level figures, computed only from the rows returned by the API. */
   const pageBookings = items.reduce((n, c) => n + c.totalBookings, 0);
   const pageEnquiries = items.reduce((n, c) => n + c.totalEnquiries, 0);
   const repeatCustomers = items.filter((c) => c.totalBookings > 1).length;
 
-  const rangeStart = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.pageSize + 1;
-  const rangeEnd = Math.min(pagination.page * pagination.pageSize, pagination.total);
 
   return (
     <div className="-m-4 min-h-full bg-[#FAF9F6] p-4 text-[#111111] md:-m-8 md:p-8">
@@ -419,9 +921,17 @@ export default function CustomersPage() {
               Aggregated deterministically from bookings and enquiries by normalized phone number.
             </p>
           </div>
-          <button type="button" onClick={() => void loadCustomers()} disabled={loading} className={BTN_GOLD}>
-            <Icon n="refresh" className={loading ? "animate-spin" : ""} />
-            {loading ? "Refreshing…" : "Refresh"}
+          <button
+            type="button"
+            onClick={() => {
+              void loadCustomers();
+              void loadEnquiries();
+            }}
+            disabled={loading || enquiryLoading}
+            className={BTN_GOLD}
+          >
+            <Icon n="refresh" className={loading || enquiryLoading ? "animate-spin" : ""} />
+            {loading || enquiryLoading ? "Refreshing…" : "Refresh"}
           </button>
         </div>
         <div aria-hidden="true" className="relative h-1 bg-gradient-to-r from-[#B8860B] via-[#E6B325] to-[#B8860B]">
@@ -434,9 +944,9 @@ export default function CustomersPage() {
         <StatCard
           tone="dark"
           icon="users"
-          label={hasFilters ? "Matching customers" : "Total customers"}
+          label={hasCustomerFilters ? "Matching customers" : "Total customers"}
           value={initialLoad ? "—" : pagination.total}
-          hint={hasFilters ? "Search / filters applied" : "Unique phone numbers"}
+          hint={hasCustomerFilters ? "Search / filters applied" : "Unique phone numbers"}
         />
         <StatCard icon="calendar" label="Bookings" value={initialLoad ? "—" : pageBookings} hint="Across customers on this page" />
         <StatCard icon="chat" label="Enquiries" value={initialLoad ? "—" : pageEnquiries} hint="Across customers on this page" />
@@ -469,32 +979,6 @@ export default function CustomersPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
-        </div>
-
-        <div role="group" aria-label="Filter by booking status" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-          {["ALL", ...BOOKING_STATUSES].map((s) => {
-            const active = statusFilter === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setStatusFilter(s);
-                  setPage(1);
-                }}
-                className={cn(
-                  "whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-95",
-                  FOCUS,
-                  active
-                    ? "border-[#111111] bg-[#111111] text-[#E6B325] shadow-md"
-                    : "border-[#D6D6D6] bg-white text-[#292929] hover:border-[#B8860B] hover:text-[#B8860B]",
-                )}
-              >
-                {s === "ALL" ? "All booking statuses" : BOOKING_STATUS_LABELS[s as keyof typeof BOOKING_STATUS_LABELS]}
-              </button>
-            );
-          })}
         </div>
 
         <div className="mt-3 grid gap-3 border-t border-[#D6D6D6]/70 pt-3 min-[560px]:grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_auto]">
@@ -555,225 +1039,79 @@ export default function CustomersPage() {
             </div>
           )}
         </div>
+        <p className="mt-3 text-[11px] text-[#292929]/70">
+          Search applies to both tables. Date range and sort apply to Bookings. Each table has its own status filter.
+        </p>
       </section>
 
-      {/* ── Loading ── */}
-      {initialLoad && !error && (
-        <div className="mt-5">
-          <SkeletonRows />
-        </div>
-      )}
-
-      {/* ── Empty ── */}
-      {!loading && !error && items.length === 0 && (
-        <div className="mt-5 rounded-2xl border border-dashed border-[#B8860B]/50 bg-white p-10 text-center shadow-sm">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#111111] text-[#E6B325]">
-            <Icon n="inbox" size={26} />
-          </span>
-          <p className="mt-4 text-base font-semibold">No customers match the current search or filters.</p>
-          <p className="mt-1 text-sm text-[#292929]/70">Try a different keyword, status or date range.</p>
-          {hasFilters && (
-            <button type="button" className={cn(BTN_GOLD, "mt-4")} onClick={clearFilters}>
-              Clear filters
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* ── List ── */}
-      {items.length > 0 && (
-        <div className={cn("mt-5 transition-opacity", loading && "pointer-events-none opacity-60")} aria-busy={loading}>
-          {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm xl:block">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="bg-[#111111]">
-                    {["Customer", "Phone", "Email", "Bookings", "Enquiries", "Latest Booking", "Latest Enquiry", "Latest Status", ""].map((h, i) => (
-                      <th key={i} scope="col" className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#E6B325]">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((c) => (
-                    <tr
-                      key={c.id}
-                      onClick={() => void openCustomer(c)}
-                      className="group cursor-pointer border-b border-[#D6D6D6]/70 transition last:border-0 odd:bg-white even:bg-[#FAF9F6]/60 hover:bg-[#E6B325]/10"
-                    >
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <Avatar name={c.fullName} />
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#111111]">{c.fullName}</p>
-                            {c.hasSharedEmailConflict && (
-                              <span className="mt-0.5 inline-flex items-center gap-1 rounded-md border border-[#B8860B] bg-[#E6B325]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]">
-                                <Icon n="alert" size={10} />
-                                Shared email (separate phone)
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs">
-                        <a
-                          href={`tel:${c.normalizedPhone}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-medium text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
-                        >
-                          {c.normalizedPhone}
-                        </a>
-                      </td>
-                      <td className="max-w-[14rem] truncate px-4 py-3.5 text-xs">
-                        {c.email ? (
-                          <a
-                            href={`mailto:${c.email}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-[#B8860B] underline-offset-2 hover:text-[#111111] hover:underline"
-                          >
-                            {c.email}
-                          </a>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <CountPill value={c.totalBookings} icon="calendar" label="bookings" />
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <CountPill value={c.totalEnquiries} icon="chat" label="enquiries" />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-[#292929]/80">{fmt(c.mostRecentBookingAt)}</td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-[#292929]/80">{fmt(c.mostRecentEnquiryAt)}</td>
-                      <td className="px-4 py-3.5 text-xs">{c.latestBookingStatus ? <StatusPill status={c.latestBookingStatus} /> : "—"}</td>
-                      <td className="px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          className={BTN_OUTLINE}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void openCustomer(c);
-                          }}
-                        >
-                          <Icon n="eye" size={15} />
-                          Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Mobile & tablet cards */}
-          <div className="grid gap-4 min-[640px]:grid-cols-2 xl:hidden">
-            {items.map((c) => (
-              <article
-                key={c.id}
-                className="group relative overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white p-4 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#B8860B] hover:shadow-lg hover:shadow-[#B8860B]/15"
-              >
-                <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#E6B325] to-[#B8860B]" />
-                <div className="flex items-start justify-between gap-3 pl-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={c.fullName} />
-                    <div className="min-w-0">
-                      <h3 className="truncate !text-base !normal-case !tracking-normal font-sans font-semibold">{c.fullName}</h3>
-                      <a href={`tel:${c.normalizedPhone}`} className="text-xs font-medium text-[#B8860B] hover:underline">
-                        {c.normalizedPhone}
-                      </a>
-                    </div>
-                  </div>
-                  {c.latestBookingStatus && <StatusPill status={c.latestBookingStatus} />}
-                </div>
-                <div className="mt-3 space-y-1.5 pl-2">
-                  <InfoRow icon="mail">
-                    {c.email ? (
-                      <a href={`mailto:${c.email}`} className="text-[#B8860B] hover:underline">
-                        {c.email}
-                      </a>
-                    ) : (
-                      "No email provided"
-                    )}
-                  </InfoRow>
-                  <InfoRow icon="calendar">Latest booking: {fmt(c.mostRecentBookingAt)}</InfoRow>
-                  <InfoRow icon="chat">Latest enquiry: {fmt(c.mostRecentEnquiryAt)}</InfoRow>
-                  {c.hasSharedEmailConflict && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#B8860B] bg-[#E6B325]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]">
-                      <Icon n="alert" size={10} />
-                      Shared email (separate phone)
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-3 pl-2">
-                  <div className="flex gap-2">
-                    <CountPill value={c.totalBookings} icon="calendar" label="bookings" />
-                    <CountPill value={c.totalEnquiries} icon="chat" label="enquiries" />
-                  </div>
-                  <button type="button" className={BTN_OUTLINE} onClick={() => void openCustomer(c)}>
-                    <Icon n="eye" size={15} />
-                    Details
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {/* Pagination (shown, as before, only when there is more than one page) */}
-          {pagination.totalPages > 1 && (
-            <nav aria-label="Pagination" className="mt-5 flex flex-col items-center justify-between gap-3 rounded-2xl border border-[#D6D6D6] bg-white p-3 shadow-sm sm:flex-row sm:px-4">
-              <p className="text-sm text-[#292929]">
-                Showing <strong className="text-[#111111]">{rangeStart}–{rangeEnd}</strong> of{" "}
-                <strong className="text-[#111111]">{pagination.total}</strong> customers · Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <button
-                  type="button"
-                  className={BTN_OUTLINE}
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  aria-label="Previous page"
-                >
-                  <Icon n="left" size={15} />
-                  <span className="hidden sm:inline">Previous</span>
-                </button>
-                {pageList(pagination.page, pagination.totalPages).map((p, i) =>
-                  p === "…" ? (
-                    <span key={`gap-${i}`} aria-hidden="true" className="px-1 text-[#292929]/60">…</span>
-                  ) : (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPage(p)}
-                      aria-label={`Page ${p}`}
-                      aria-current={p === pagination.page ? "page" : undefined}
-                      className={cn(
-                        "h-9 min-w-9 rounded-lg px-2 text-sm font-semibold transition active:scale-95",
-                        FOCUS,
-                        p === pagination.page ? "bg-[#111111] text-[#E6B325] shadow-md" : "text-[#292929] hover:bg-[#E6B325]/15 hover:text-[#B8860B]",
-                      )}
-                    >
-                      {p}
-                    </button>
-                  ),
-                )}
-                <button
-                  type="button"
-                  className={BTN_OUTLINE}
-                  disabled={page >= pagination.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  aria-label="Next page"
-                >
-                  <span className="hidden sm:inline">Next</span>
-                  <Icon n="right" size={15} />
-                </button>
+      {/* ── Bookings & Enquiries ── */}
+      <div className="mt-6 space-y-6">
+        {/* Bookings */}
+        <ListSection id="customers-bookings-title" icon="calendar" title="Bookings" count={bookingItems.length}>
+          <StatusChips
+            label="Booking status"
+            ariaLabel="Filter by booking status"
+            value={statusFilter}
+            options={[
+              { value: "ALL", label: "All booking statuses" },
+              ...BOOKING_STATUSES.map((st) => ({ value: st, label: BOOKING_STATUS_LABELS[st] })),
+            ]}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
+          />
+          <div className={cn("transition-opacity", loading && !initialLoad && "pointer-events-none opacity-60")} aria-busy={loading}>
+            {initialLoad ? (
+              <div className="p-3">
+                <SkeletonRows />
               </div>
-            </nav>
+            ) : error && !data ? null : (
+              <BookingsList items={bookingItems} onOpen={(c) => void openCustomer(c)} refs={bookingRefs} />
+            )}
+          </div>
+          <Pager pagination={pagination} noun="customers" onPage={setPage} />
+        </ListSection>
+
+        {/* Enquiries */}
+        <ListSection id="customers-enquiries-title" icon="chat" title="Enquiries" count={enquiryData?.pagination.total ?? 0}>
+          <StatusChips
+            label="Enquiry status"
+            ariaLabel="Filter by enquiry status"
+            value={enquiryStatus}
+            options={[
+              { value: "ALL", label: "All statuses" },
+              ...ENQUIRY_STATUSES.map((st) => ({ value: st, label: ENQUIRY_STATUS_LABELS[st] })),
+            ]}
+            onChange={(v) => {
+              setEnquiryStatus(v);
+              setEnquiryPage(1);
+            }}
+          />
+          {enquiryError && (
+            <div role="alert" className="m-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-3 text-red-800">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Icon n="alert" size={16} />
+                {enquiryError}
+              </p>
+              <button type="button" className={BTN_OUTLINE} onClick={() => void loadEnquiries()}>
+                <Icon n="refresh" size={14} />
+                Retry
+              </button>
+            </div>
           )}
-        </div>
-      )}
+          <div className={cn("transition-opacity", enquiryLoading && enquiryData && "pointer-events-none opacity-60")} aria-busy={enquiryLoading}>
+            {enquiryLoading && !enquiryData ? (
+              <div className="p-3">
+                <SkeletonRows />
+              </div>
+            ) : enquiryError && !enquiryData ? null : (
+              <EnquiriesList items={enquiryData?.items ?? []} onOpen={openEnquiryCustomer} />
+            )}
+          </div>
+          {enquiryData && <Pager pagination={enquiryData.pagination} noun="enquiries" onPage={setEnquiryPage} />}
+        </ListSection>
+      </div>
 
       {/* ── Detail drawer ── */}
       {selected && (
@@ -791,7 +1129,7 @@ export default function CustomersPage() {
             aria-modal="true"
             aria-labelledby="customer-drawer-title"
             className={cn(
-              "flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-[#FAF9F6] shadow-2xl transition-transform duration-300 ease-out sm:max-h-none sm:max-w-xl sm:rounded-none sm:rounded-l-3xl",
+              "flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-[#FAF9F6] shadow-2xl transition-transform duration-300 ease-out sm:max-h-none sm:max-w-3xl sm:rounded-none lg:max-w-5xl sm:rounded-l-3xl",
               drawerShown ? "translate-y-0 sm:translate-x-0" : "translate-y-full sm:translate-x-full sm:translate-y-0",
             )}
           >
@@ -899,152 +1237,225 @@ export default function CustomersPage() {
                     </p>
                   </div>
 
-                  {/* Tabs */}
-                  <div role="tablist" aria-label="Customer history" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D6D6D6] bg-white p-1">
-                    {(
-                      [
-                        ["bookings", `Bookings (${detail.totalBookings})`, "calendar"],
-                        ["enquiries", `Enquiries (${detail.totalEnquiries})`, "chat"],
-                      ] as const
-                    ).map(([key, label, icon]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === key}
-                        onClick={() => setDetailTab(key)}
-                        className={cn(
-                          "inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition",
-                          FOCUS,
-                          detailTab === key ? "bg-[#111111] text-[#E6B325] shadow" : "text-[#292929] hover:text-[#B8860B]",
-                        )}
-                      >
-                        <Icon n={icon} size={14} />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Bookings */}
-                  {detailTab === "bookings" && (
-                    <div className="space-y-3">
-                      {detail.bookings.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed border-[#B8860B]/50 bg-white p-6 text-center text-sm text-[#292929]/70">
-                          No bookings for this customer.
-                        </p>
-                      ) : (
-                        detail.bookings.map((b) => {
-                          const activeAssigned = (detail.assignmentsByBookingId[b.id] ?? []).filter((a) => a.status === "ACTIVE");
-                          return (
-                            <article key={b.id} className="overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm">
-                              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#292929] px-4 py-2.5 text-[#FAF9F6]">
-                                <span className="text-sm font-bold">
-                                  <span className="font-mono text-[#E6B325]">{b.referenceNumber}</span> · {b.eventType}
-                                </span>
-                                <StatusPill status={b.status} />
-                              </div>
-                              <div className="space-y-2 p-4">
-                                <InfoRow icon="calendar">
-                                  Event: {b.eventDate}
-                                  {b.endDate ? ` to ${b.endDate}` : ""} · {b.startTime} ({b.durationLabel})
-                                </InfoRow>
-                                <InfoRow icon="pin">{b.venue}</InfoRow>
-                                <InfoRow icon="layers">
-                                  Services: {b.services.map((s) => s.serviceNameSnapshot).join(", ")} · Staff needed: {b.staffCount}
-                                </InfoRow>
-                                {b.staffSelections.length > 0 && (
-                                  <InfoRow icon="shield">
-                                    Requested staff:{" "}
-                                    {b.staffSelections
-                                      .map(
-                                        (s) =>
-                                          `${s.staffNameSnapshot}${
-                                            s.consultancyPriceSnapshot ? ` (${inr(s.consultancyPriceSnapshot)})` : ""
-                                          }`,
-                                      )
-                                      .join(", ")}
-                                  </InfoRow>
-                                )}
-                                {b.packageSelections.length > 0 && (
-                                  <InfoRow icon="package">
-                                    Requested packages:{" "}
-                                    {b.packageSelections
-                                      .map((p) => `${p.packageNameSnapshot} × ${p.quantity} (${inr(p.unitPriceInrSnapshot)})`)
-                                      .join(", ")}
-                                  </InfoRow>
-                                )}
-                                {b.quotedAmountInr !== null && (
-                                  <div className="flex items-start gap-2 rounded-xl border border-[#B8860B] bg-[#E6B325]/15 p-2.5 text-xs font-bold text-[#111111]">
-                                    <Icon n="rupee" size={14} className="mt-0.5 text-[#B8860B]" />
-                                    <span>
-                                      Quotation: {inr(b.quotedAmountInr)}
-                                      {b.quotationNotes ? ` · ${b.quotationNotes}` : ""}
-                                    </span>
-                                  </div>
-                                )}
-                                {activeAssigned.length > 0 && (
-                                  <InfoRow icon="users">
-                                    Assigned staff: {activeAssigned.map((a) => `${a.staffName} (${a.staffCode})`).join(", ")}
-                                  </InfoRow>
-                                )}
-                                {b.statusHistory.length > 0 && (
-                                  <div className="rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] p-3">
-                                    <p className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#292929]/70">
-                                      <Icon n="history" size={12} />
-                                      Status history
-                                    </p>
-                                    <ol className="relative space-y-2 border-l-2 border-[#E6B325]/60 pl-4">
-                                      {b.statusHistory.map((h) => (
-                                        <li key={h.id} className="relative text-[11px] text-[#292929]">
-                                          <span aria-hidden="true" className="absolute -left-[1.4rem] top-1 h-2.5 w-2.5 rounded-full border-2 border-[#FAF9F6] bg-[#B8860B]" />
-                                          {h.fromStatus ? `${BOOKING_STATUS_LABELS[h.fromStatus]} → ` : ""}
-                                          <strong>{BOOKING_STATUS_LABELS[h.toStatus]}</strong> (
-                                          {formatIstDateTime(new Date(h.createdAt))})
-                                          {h.note ? ` · ${h.note}` : ""}
-                                        </li>
-                                      ))}
-                                    </ol>
-                                  </div>
-                                )}
-                              </div>
-                            </article>
-                          );
-                        })
-                      )}
+                  {/* ── Bookings table ── */}
+                  <section aria-labelledby="customer-bookings-title" className="overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-2 bg-[#292929] px-4 py-3 text-[#FAF9F6]">
+                      <h3 id="customer-bookings-title" className="flex items-center gap-2 !text-lg text-[#FAF9F6]">
+                        <Icon n="calendar" size={16} className="text-[#E6B325]" />
+                        Bookings
+                      </h3>
+                      <span className="rounded-full bg-[#E6B325] px-2.5 py-0.5 text-xs font-bold text-[#111111]">{detail.totalBookings}</span>
                     </div>
-                  )}
-
-                  {/* Enquiries */}
-                  {detailTab === "enquiries" && (
-                    <div className="space-y-3">
-                      {detail.enquiries.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed border-[#B8860B]/50 bg-white p-6 text-center text-sm text-[#292929]/70">
-                          No enquiries for this customer.
-                        </p>
-                      ) : (
-                        detail.enquiries.map((e) => (
-                          <article key={e.id} className="rounded-2xl border border-[#D6D6D6] bg-white p-4 shadow-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#111111]">
-                                <Icon n="hash" size={13} className="text-[#B8860B]" />
-                                {e.referenceNumber}
-                              </span>
-                              <EnquiryPill status={e.status} />
-                            </div>
-                            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#292929]/70">
-                              <Icon n="clock" size={12} />
-                              Submitted: {formatIstDateTime(new Date(e.submittedAt))}
-                            </p>
-                            {e.message && (
-                              <p className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-[#D6D6D6] bg-[#FAF9F6] p-3 text-sm text-[#111111]">
-                                {e.message}
-                              </p>
-                            )}
-                          </article>
-                        ))
-                      )}
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[980px] text-left text-xs">
+                        <thead>
+                          <tr className="bg-[#111111]">
+                            {["Booking", "Event", "Venue", "Services", "Requested", "Quotation", "Assigned staff", "Status", "History"].map((h, i) => (
+                              <th
+                                key={h}
+                                scope="col"
+                                className={cn(
+                                  "whitespace-nowrap px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#E6B325]",
+                                  i === 0 && "sticky left-0 z-10 bg-[#111111]",
+                                )}
+                              >
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detail.bookings.length === 0 ? (
+                            <tr>
+                              <td colSpan={9} className="px-4 py-8 text-center text-sm text-[#292929]/70">
+                                No bookings for this customer.
+                              </td>
+                            </tr>
+                          ) : (
+                            detail.bookings.map((b) => {
+                              const activeAssigned = (detail.assignmentsByBookingId[b.id] ?? []).filter((a) => a.status === "ACTIVE");
+                              const open = expandedBookings.has(b.id);
+                              const hasHistory = b.statusHistory.length > 0;
+                              return (
+                                <Fragment key={b.id}>
+                                  <tr className="border-b border-[#D6D6D6]/70 bg-white align-top transition even:bg-[#FAF9F6] hover:bg-[#E6B325]/10">
+                                    <td className="sticky left-0 z-[1] bg-inherit px-3 py-3">
+                                      <p className="font-mono text-xs font-bold text-[#111111]">{b.referenceNumber}</p>
+                                      <p className="mt-0.5 text-[#292929]/80">{b.eventType}</p>
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-3 text-[#292929]">
+                                      <p className="font-semibold">
+                                        {b.eventDate}
+                                        {b.endDate ? ` to ${b.endDate}` : ""}
+                                      </p>
+                                      <p className="text-[#292929]/70">
+                                        {b.startTime} ({b.durationLabel})
+                                      </p>
+                                    </td>
+                                    <td className="min-w-[10rem] max-w-[14rem] break-words px-3 py-3 text-[#292929]">{b.venue}</td>
+                                    <td className="min-w-[10rem] px-3 py-3 text-[#292929]">
+                                      <p>{b.services.map((s) => s.serviceNameSnapshot).join(", ") || "—"}</p>
+                                      <p className="mt-0.5 text-[#292929]/70">Staff needed: {b.staffCount}</p>
+                                    </td>
+                                    <td className="min-w-[11rem] px-3 py-3 text-[#292929]">
+                                      {b.staffSelections.length === 0 && b.packageSelections.length === 0 ? (
+                                        "—"
+                                      ) : (
+                                        <div className="space-y-1">
+                                          {b.staffSelections.length > 0 && (
+                                            <p>
+                                              <span className="font-semibold text-[#111111]">Staff:</span>{" "}
+                                              {b.staffSelections
+                                                .map(
+                                                  (s) =>
+                                                    `${s.staffNameSnapshot}${
+                                                      s.consultancyPriceSnapshot ? ` (${inr(s.consultancyPriceSnapshot)})` : ""
+                                                    }`,
+                                                )
+                                                .join(", ")}
+                                            </p>
+                                          )}
+                                          {b.packageSelections.length > 0 && (
+                                            <p>
+                                              <span className="font-semibold text-[#111111]">Packages:</span>{" "}
+                                              {b.packageSelections
+                                                .map((p) => `${p.packageNameSnapshot} × ${p.quantity} (${inr(p.unitPriceInrSnapshot)})`)
+                                                .join(", ")}
+                                            </p>
+                                          )}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="min-w-[8rem] px-3 py-3">
+                                      {b.quotedAmountInr !== null ? (
+                                        <>
+                                          <span className="inline-block rounded-lg border border-[#B8860B] bg-[#E6B325]/15 px-2 py-1 font-bold text-[#111111]">
+                                            {inr(b.quotedAmountInr)}
+                                          </span>
+                                          {b.quotationNotes && <p className="mt-1 text-[#292929]/70">{b.quotationNotes}</p>}
+                                        </>
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                    <td className="min-w-[9rem] px-3 py-3 text-[#292929]">
+                                      {activeAssigned.length > 0 ? activeAssigned.map((a) => `${a.staffName} (${a.staffCode})`).join(", ") : "—"}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-3">
+                                      <StatusPill status={b.status} />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                      {hasHistory ? (
+                                        <button
+                                          type="button"
+                                          aria-expanded={open}
+                                          aria-label={`${open ? "Hide" : "Show"} status history for ${b.referenceNumber}`}
+                                          onClick={() =>
+                                            setExpandedBookings((prev) => {
+                                              const next = new Set(prev);
+                                              if (next.has(b.id)) next.delete(b.id);
+                                              else next.add(b.id);
+                                              return next;
+                                            })
+                                          }
+                                          className={cn(
+                                            "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition active:scale-95",
+                                            FOCUS,
+                                            open
+                                              ? "border-[#111111] bg-[#111111] text-[#E6B325]"
+                                              : "border-[#D6D6D6] bg-white text-[#292929] hover:border-[#B8860B] hover:text-[#B8860B]",
+                                          )}
+                                        >
+                                          <Icon n="history" size={13} />
+                                          {b.statusHistory.length}
+                                          <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+                                        </button>
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                  </tr>
+                                  {open && hasHistory && (
+                                    <tr className="border-b border-[#D6D6D6]/70 bg-[#FAF9F6]">
+                                      <td colSpan={9} className="px-4 py-3">
+                                        <p className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#292929]/70">
+                                          <Icon n="history" size={12} />
+                                          Status history · {b.referenceNumber}
+                                        </p>
+                                        <ol className="relative space-y-2 border-l-2 border-[#E6B325]/60 pl-4">
+                                          {b.statusHistory.map((h) => (
+                                            <li key={h.id} className="relative text-[11px] text-[#292929]">
+                                              <span aria-hidden="true" className="absolute -left-[1.4rem] top-1 h-2.5 w-2.5 rounded-full border-2 border-[#FAF9F6] bg-[#B8860B]" />
+                                              {h.fromStatus ? `${BOOKING_STATUS_LABELS[h.fromStatus]} → ` : ""}
+                                              <strong>{BOOKING_STATUS_LABELS[h.toStatus]}</strong> ({formatIstDateTime(new Date(h.createdAt))})
+                                              {h.note ? ` · ${h.note}` : ""}
+                                            </li>
+                                          ))}
+                                        </ol>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </Fragment>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
                     </div>
-                  )}
+                  </section>
+
+                  {/* ── Enquiries table ── */}
+                  <section aria-labelledby="customer-enquiries-title" className="overflow-hidden rounded-2xl border border-[#D6D6D6] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-2 bg-[#292929] px-4 py-3 text-[#FAF9F6]">
+                      <h3 id="customer-enquiries-title" className="flex items-center gap-2 !text-lg text-[#FAF9F6]">
+                        <Icon n="chat" size={16} className="text-[#E6B325]" />
+                        Enquiries
+                      </h3>
+                      <span className="rounded-full bg-[#E6B325] px-2.5 py-0.5 text-xs font-bold text-[#111111]">{detail.totalEnquiries}</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[620px] text-left text-xs">
+                        <thead>
+                          <tr className="bg-[#111111]">
+                            {["Reference", "Submitted", "Status", "Message"].map((h, i) => (
+                              <th
+                                key={h}
+                                scope="col"
+                                className={cn(
+                                  "whitespace-nowrap px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#E6B325]",
+                                  i === 0 && "sticky left-0 z-10 bg-[#111111]",
+                                )}
+                              >
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detail.enquiries.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="px-4 py-8 text-center text-sm text-[#292929]/70">
+                                No enquiries for this customer.
+                              </td>
+                            </tr>
+                          ) : (
+                            detail.enquiries.map((e) => (
+                              <tr key={e.id} className="border-b border-[#D6D6D6]/70 bg-white align-top transition last:border-0 even:bg-[#FAF9F6] hover:bg-[#E6B325]/10">
+                                <td className="sticky left-0 z-[1] whitespace-nowrap bg-inherit px-3 py-3 font-mono text-xs font-bold text-[#111111]">
+                                  {e.referenceNumber}
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-3 text-[#292929]">{formatIstDateTime(new Date(e.submittedAt))}</td>
+                                <td className="whitespace-nowrap px-3 py-3">
+                                  <EnquiryPill status={e.status} />
+                                </td>
+                                <td className="min-w-[14rem] whitespace-pre-wrap break-words px-3 py-3 text-[#111111]">{e.message ?? "—"}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 </>
               )}
             </div>

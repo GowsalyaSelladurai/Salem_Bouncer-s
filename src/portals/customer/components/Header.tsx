@@ -15,6 +15,7 @@ const LINKS = [
   ["/customer/gallery", "Gallery"],
   ["/customer/about", "About"],
   ["/customer/contact", "Contact"],
+  ["/customer/track", "Track Booking"],
 ];
 
 const PHONE_NUMBER = "91YOURNUMBER";
