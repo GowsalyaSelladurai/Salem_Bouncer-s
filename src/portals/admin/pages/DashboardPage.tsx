@@ -1,23 +1,124 @@
 
 "use client";
 
-import { BOOKINGS } from "@/data/mock";
+import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, type BookingStatusValue } from "@/lib/booking-constants";
+import { formatIstDateTime } from "@/lib/booking-interval";
+import { ENQUIRY_STATUSES, ENQUIRY_STATUS_LABELS, type EnquiryStatusValue } from "@/lib/enquiry-constants";
 import StatusBadge from "@/portals/admin/components/StatusBadge";
 import BookingParticleChart from "@/portals/admin/components/BookingParticleChart";
+import { DonutChart, StatusBars, TrendChart, type StatusSlice } from "@/portals/admin/components/DashboardCharts";
 import HoloCard from "@/portals/admin/components/HoloCard";
 import PixelCard from "@/portals/admin/components/PixelCard";
 import GhostFibers from "@/portals/admin/components/GhostFibers";
+import type { AdminDashboardData } from "@/types/booking-api";
+import type { ApiResponse } from "@/types/enquiry-api";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const stats = [
-  { label: "Total Enquiries", value: 48, change: "+12.5%", icon: "✦", color: "amber" },
-  { label: "Pending Requests", value: 9, change: "Needs attention", icon: "◷", color: "orange" },
-  { label: "Confirmed Bookings", value: 21, change: "+8.2%", icon: "✓", color: "emerald" },
-  { label: "Completed Events", value: 14, change: "This period", icon: "◆", color: "sky" },
-  { label: "Cancelled", value: 4, change: "Cancelled requests", icon: "×", color: "rose" },
-];
+/** The dashboard re-fetches this often (and when the tab becomes visible again). */
+const POLL_MS = 30_000;
+
+const BOOKING_COLORS: Record<BookingStatusValue, string> = {
+  PENDING: "#f4d77c",
+  UNDER_REVIEW: "#e6b325",
+  QUOTATION_SHARED: "#38bdf8",
+  CONFIRMED: "#34d399",
+  STAFF_ASSIGNED: "#2dd4bf",
+  COMPLETED: "#4ade80",
+  CANCELLED: "#fb7185",
+};
+
+const ENQUIRY_COLORS: Record<EnquiryStatusValue, string> = {
+  NEW: "#f4d77c",
+  IN_PROGRESS: "#e6b325",
+  CONTACTED: "#38bdf8",
+  RESOLVED: "#34d399",
+  CLOSED: "#a8a29e",
+  SPAM: "#fb7185",
+};
+
+function formatEventDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diff) || diff < 0) return "just now";
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return days < 30 ? `${days}d ago` : formatIstDateTime(new Date(iso));
+}
+
+/** Keeps the same array identity while its contents are unchanged, so chart animations don't restart on every refresh. */
+function useStable<T>(value: T): T {
+  const key = JSON.stringify(value);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => value, [key]);
+}
+
+interface FeedItem {
+  id: string;
+  at: string;
+  icon: string;
+  color: string;
+  title: string;
+  detail: string;
+}
+
+function buildActivityFeed(activity: AdminDashboardData["recentActivity"]): FeedItem[] {
+  const items: FeedItem[] = [];
+
+  for (const b of activity.bookings) {
+    items.push({
+      id: `booking-${b.id}`,
+      at: b.submittedAt,
+      icon: "▤",
+      color: "#e6b325",
+      title: `New booking ${b.referenceNumber}`,
+      detail: `${b.fullName} · ${b.eventType} · event on ${formatEventDate(b.eventDate)}`,
+    });
+  }
+  for (const e of activity.enquiries) {
+    items.push({
+      id: `enquiry-${e.id}`,
+      at: e.submittedAt,
+      icon: "✉",
+      color: "#38bdf8",
+      title: `New enquiry ${e.referenceNumber}`,
+      detail: `${e.fullName} · ${ENQUIRY_STATUS_LABELS[e.status as EnquiryStatusValue] ?? e.status}`,
+    });
+  }
+  for (const h of activity.statusChanges) {
+    items.push({
+      id: `status-${h.id}`,
+      at: h.createdAt,
+      icon: "⟳",
+      color: "#34d399",
+      title: `${h.referenceNumber} · ${h.fromStatus ? `${BOOKING_STATUS_LABELS[h.fromStatus]} → ` : ""}${BOOKING_STATUS_LABELS[h.toStatus]}`,
+      detail: `${h.note ? `${h.note} · ` : ""}by ${h.changedBy}`,
+    });
+  }
+  for (const a of activity.assignments) {
+    const active = a.status === "ACTIVE";
+    items.push({
+      id: `assign-${a.id}`,
+      at: active ? a.assignedAt : (a.replacedAt ?? a.assignedAt),
+      icon: "♙",
+      color: "#2dd4bf",
+      title: `${a.staffName} (${a.staffCode}) ${active ? "assigned to" : a.status === "REPLACED" ? "replaced on" : "removed from"} ${a.referenceNumber}`,
+      detail: a.replacementReason ?? (active ? "Staff assignment" : "Assignment ended"),
+    });
+  }
+
+  return items.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime()).slice(0, 10);
+}
 
 const shortcuts = [
   { title: "Booking Management", description: "Review customer requests", icon: "▤", href: "/admin/bookings" },
@@ -28,6 +129,11 @@ const shortcuts = [
 
 /* =========================================================
    LUXURY 3D GOLDEN COMMAND MATRIX
+
+   1. Deep 3D perspective grid
+   2. Intelligent connection network
+   3. Golden laser sweeps and sparks
+   4. Holographic security radar
 ========================================================= */
 
 function HeroCommandGrid() {
@@ -221,8 +327,14 @@ function HeroCommandGrid() {
         }
 
         @keyframes horizon-glow {
-          0%, 100% { opacity: .35; filter: brightness(.8); }
-          50% { opacity: .95; filter: brightness(1.6); }
+          0%, 100% {
+            opacity: .35;
+            filter: brightness(.8);
+          }
+          50% {
+            opacity: .95;
+            filter: brightness(1.6);
+          }
         }
 
         @keyframes network-flow {
@@ -230,27 +342,59 @@ function HeroCommandGrid() {
         }
 
         @keyframes node-bright {
-          0%, 100% { opacity: .35; transform: scale(.7); }
-          50% { opacity: 1; transform: scale(1.35); }
+          0%, 100% {
+            opacity: .35;
+            transform: scale(.7);
+          }
+          50% {
+            opacity: 1;
+            transform: scale(1.35);
+          }
         }
 
         @keyframes node-ripple {
-          0% { opacity: .8; transform: scale(.5); }
-          100% { opacity: 0; transform: scale(2.6); }
+          0% {
+            opacity: .8;
+            transform: scale(.5);
+          }
+          100% {
+            opacity: 0;
+            transform: scale(2.6);
+          }
         }
 
         @keyframes laser-sweep {
-          0% { top: 8%; opacity: 0; }
-          15% { opacity: .85; }
-          85% { opacity: .7; }
-          100% { top: 95%; opacity: 0; }
+          0% {
+            top: 8%;
+            opacity: 0;
+          }
+          15% {
+            opacity: .85;
+          }
+          85% {
+            opacity: .7;
+          }
+          100% {
+            top: 95%;
+            opacity: 0;
+          }
         }
 
         @keyframes vertical-laser {
-          0% { left: 30%; opacity: 0; }
-          20% { opacity: .75; }
-          80% { opacity: .65; }
-          100% { left: 95%; opacity: 0; }
+          0% {
+            left: 30%;
+            opacity: 0;
+          }
+          20% {
+            opacity: .75;
+          }
+          80% {
+            opacity: .65;
+          }
+          100% {
+            left: 95%;
+            opacity: 0;
+          }
         }
 
         @keyframes radar-rotate {
@@ -258,8 +402,14 @@ function HeroCommandGrid() {
         }
 
         @keyframes spark-flash {
-          0%, 100% { opacity: .1; transform: scale(.5); }
-          45% { opacity: 1; transform: scale(1.8); }
+          0%, 100% {
+            opacity: .1;
+            transform: scale(.5);
+          }
+          45% {
+            opacity: 1;
+            transform: scale(1.8);
+          }
         }
 
         @media (max-width: 640px) {
@@ -290,12 +440,15 @@ function HeroCommandGrid() {
         }
       `}</style>
 
+      {/* Deep layered 3D gold atmosphere */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgba(255,184,0,0.16),transparent_48%),radial-gradient(ellipse_at_15%_90%,rgba(184,117,0,0.12),transparent_45%)]" />
 
+      {/* 1. Perspective grid layers */}
       <div className="matrix-floor-secondary" />
       <div className="matrix-floor" />
       <div className="matrix-horizon" />
 
+      {/* 2. Intelligent connection network */}
       <svg
         className="absolute inset-0 h-full w-full opacity-90"
         viewBox="0 0 100 100"
@@ -326,9 +479,11 @@ function HeroCommandGrid() {
         />
       ))}
 
+      {/* 3. Golden laser sweeps */}
       <div className="matrix-laser" />
       <div className="matrix-laser-vertical" />
 
+      {/* Golden intersection sparks */}
       {[
         { left: "24%", top: "32%", delay: "0s" },
         { left: "48%", top: "19%", delay: "1s" },
@@ -347,12 +502,14 @@ function HeroCommandGrid() {
         />
       ))}
 
+      {/* 4. Holographic security radar */}
       <div className="radar-ring">
         <div className="radar-sweep" />
         <div className="radar-crosshair" />
         <div className="radar-crosshair vertical" />
       </div>
 
+      {/* Fine digital overlay */}
       <div
         className="absolute inset-0 opacity-[0.13]"
         style={{
@@ -364,6 +521,7 @@ function HeroCommandGrid() {
         }}
       />
 
+      {/* Keep heading area dark and readable */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#101010]/95 via-[#101010]/55 to-[#101010]/15" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#101010]/75 via-transparent to-[#101010]/25" />
     </div>
@@ -373,6 +531,43 @@ function HeroCommandGrid() {
 /* =========================================================
    INTERACTIVE GLOW CARD
 ========================================================= */
+
+/** Consistent heading block used by every dashboard card: gold eyebrow, title, optional subtitle and right-hand slot. */
+function SectionHeader({
+  eyebrow,
+  title,
+  subtitle,
+  aside,
+  className = "mb-5",
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  aside?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`relative flex flex-wrap items-start justify-between gap-3 ${className}`}>
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#e6b325]">
+          <span aria-hidden="true" className="h-px w-5 bg-[#e6b325]/70" />
+          {eyebrow}
+        </p>
+        <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-white sm:text-xl">{title}</h2>
+        {subtitle && <p className="mt-1 text-xs leading-relaxed text-stone-500">{subtitle}</p>}
+      </div>
+      {aside}
+    </div>
+  );
+}
+
+function HeaderChip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="whitespace-nowrap rounded-lg border border-[#e6b325]/20 bg-[#e6b325]/[0.06] px-3 py-1.5 text-xs font-medium text-[#f3d77e]">
+      {children}
+    </span>
+  );
+}
 
 function GlowCard({
   children,
@@ -398,13 +593,14 @@ function GlowCard({
         backgroundImage: `radial-gradient(circle at ${position.x}% ${position.y}%, rgba(230,179,37,0.10), transparent 42%)`,
       }}
     >
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e6b325]/45 to-transparent" />
       {children}
     </motion.div>
   );
 }
 
 /* =========================================================
-   HERO SHIELD
+   EXISTING HERO SHIELD — UNCHANGED
 ========================================================= */
 
 function HeroShield() {
@@ -529,10 +725,100 @@ function HeroShield() {
 ========================================================= */
 
 export default function Dashboard() {
-  const latestBookings = BOOKINGS.slice(0, 5);
+  const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async (manual = false) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    if (manual) setRefreshing(true);
+
+    try {
+      const res = await fetch("/api/admin/dashboard?preset=all", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const json = (await res.json()) as ApiResponse<AdminDashboardData>;
+      if (!res.ok || !json.success) {
+        throw new Error(!json.success ? json.error.message : "Failed to load dashboard data.");
+      }
+      setData(json.data);
+      setError(null);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Failed to load dashboard data.");
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  /* Load on mount, then keep the figures fresh: poll while the tab is visible and refresh when it becomes visible again. */
+  useEffect(() => {
+    void load();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      abortRef.current?.abort();
+    };
+  }, [load]);
+
+  const totals = data?.totals;
+  const b = totals?.bookings;
+  const e = totals?.enquiries;
+  const completedPct = b && b.total > 0 ? Math.round((b.COMPLETED / b.total) * 100) : 0;
+
+  const share = (n: number | undefined, total: number | undefined) =>
+    n !== undefined && total ? Math.min(100, Math.round((n / total) * 100)) : undefined;
+
+  const stats: { label: string; value: number | undefined; hint: string; icon: string; share?: number }[] = [
+    { label: "Total Customers", value: totals?.customers, hint: "Unique by phone number", icon: "♙" },
+    { label: "Total Bookings", value: b?.total, hint: b ? `${b.CANCELLED} cancelled` : "", icon: "▤" },
+    { label: "Total Enquiries", value: e?.total, hint: e ? `${e.SPAM} marked as spam` : "", icon: "✦" },
+    { label: "Pending Bookings", value: b?.PENDING, hint: b ? `${b.UNDER_REVIEW} under review` : "", icon: "◷", share: share(b?.PENDING, b?.total) },
+    { label: "Confirmed Bookings", value: b?.CONFIRMED, hint: b ? `${b.STAFF_ASSIGNED} with staff assigned` : "", icon: "✓", share: share(b?.CONFIRMED, b?.total) },
+    { label: "Completed Bookings", value: b?.COMPLETED, hint: b ? `${completedPct}% of all bookings` : "", icon: "◆", share: share(b?.COMPLETED, b?.total) },
+    { label: "Pending Enquiries", value: e?.NEW, hint: e ? `${e.IN_PROGRESS + e.CONTACTED} in progress or contacted` : "", icon: "✉", share: share(e?.NEW, e?.total) },
+    { label: "Completed Enquiries", value: e?.RESOLVED, hint: e ? `${e.CLOSED} closed` : "", icon: "✔", share: share(e?.RESOLVED, e?.total) },
+  ];
+
+  const weeklySeries = useStable(data ? data.dailyTrend.map((p) => ({ label: p.label, value: p.bookings })) : null);
+  const monthlySeries = useStable(data ? data.monthlyTrend.map((p) => ({ label: p.label, value: p.bookings })) : null);
+
+  const bookingSlices: StatusSlice[] = BOOKING_STATUSES.map((st) => ({
+    key: st,
+    label: BOOKING_STATUS_LABELS[st],
+    value: b?.[st] ?? 0,
+    color: BOOKING_COLORS[st],
+  }));
+  const enquirySlices: StatusSlice[] = ENQUIRY_STATUSES.map((st) => ({
+    key: st,
+    label: ENQUIRY_STATUS_LABELS[st],
+    value: e?.[st] ?? 0,
+    color: ENQUIRY_COLORS[st],
+  }));
+
+  const feed = useMemo(() => (data ? buildActivityFeed(data.recentActivity) : []), [data]);
+  const latestBookings = data?.recentActivity.bookings ?? [];
+  const latestEnquiries = data?.recentActivity.enquiries ?? [];
+  const waiting = loading && !data;
+  const updatedAt = data ? new Date(data.generatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
 
   return (
-    <div className="relative w-full min-h-0 space-y-7 overflow-visible text-white">
+    <div className="relative min-h-screen space-y-6 overflow-hidden text-white sm:space-y-8">
       {/* AMBIENT BACKGROUND */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <motion.div
@@ -555,10 +841,26 @@ export default function Dashboard() {
         transition={{ duration: 0.85, ease: "easeOut" }}
         className="group relative isolate min-h-[390px] overflow-hidden rounded-[28px] border border-[#e6b325]/25 bg-[#101010] shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:min-h-[420px]"
       >
+        {/* FUTURISTIC COMMAND CENTRE IMAGE BACKGROUND */}
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+          <img
+            src="/videos/images/admin-command-centre.png"
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#090909]/95 via-[#090909]/65 to-[#090909]/30" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_45%,rgba(233,161,42,0.18),transparent_55%)]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#101010]/80 via-transparent to-[#101010]/30" />
+        </div>
+
+        {/* LUXURY 3D GOLDEN COMMAND MATRIX */}
         <HeroCommandGrid />
 
+        {/* Existing soft gold atmosphere */}
         <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_15%_10%,rgba(230,179,37,0.12),transparent_42%),radial-gradient(ellipse_at_90%_80%,rgba(230,179,37,0.10),transparent_38%)]" />
 
+        {/* Existing shimmer */}
         <motion.div
           animate={{ x: ["-120%", "220%"] }}
           transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
@@ -567,6 +869,7 @@ export default function Dashboard() {
 
         <div className="absolute left-0 right-0 top-0 z-[3] h-px bg-gradient-to-r from-transparent via-[#ffe28a] to-transparent opacity-80" />
 
+        {/* EXISTING HERO CONTENT — PRESERVED */}
         <div className="relative z-10 grid min-h-[390px] items-center gap-5 px-6 py-8 sm:min-h-[420px] sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:px-12">
           <div className="relative z-20 max-w-2xl">
             <motion.div
@@ -667,7 +970,7 @@ export default function Dashboard() {
             transition={{ delay: 0.35, duration: 0.9, ease: "easeOut" }}
             className="relative mx-auto flex w-full max-w-[390px] items-center justify-center"
           >
-            <HeroShield />
+            {/* <HeroShield /> */}
 
             <motion.div
               initial={{ opacity: 0, y: 15 }}
@@ -688,62 +991,110 @@ export default function Dashboard() {
         <div className="absolute bottom-0 left-0 z-10 h-[2px] w-full bg-gradient-to-r from-transparent via-[#e6b325]/70 to-transparent" />
       </motion.section>
 
-      {/* BUSINESS OVERVIEW - ORIGINAL HOLO EFFECT + CLEAR TEXT */}
+      {/* BUSINESS OVERVIEW */}
       <section>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold tracking-wide text-[#171717]">
-              Business Overview
-            </h2>
-            <p className="mt-1 text-sm font-semibold text-[#555555]">
-              Current dashboard figures
+            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#e6b325]">
+              <span aria-hidden="true" className="h-px w-5 bg-[#e6b325]/70" />
+              At a glance
             </p>
+            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-[#111111] sm:text-xl">Business Overview</h2>
+            <p className="mt-1 text-xs text-stone-500">Live figures from your database</p>
           </div>
 
-          <span className="rounded-full border border-[#b8860b]/40 bg-[#fff4ce] px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-[#765000] shadow-sm">
-            Demo Data
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#e6b325]/20 bg-[#e6b325]/5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#e6b325]">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className={`absolute inline-flex h-full w-full rounded-full bg-[#e6b325] opacity-60 ${error ? "" : "animate-ping"}`} />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-[#e6b325]" />
+              </span>
+              {updatedAt ? `Live · updated ${updatedAt}` : waiting ? "Loading…" : "Not loaded"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={refreshing || waiting}
+              className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-stone-200 transition hover:border-[#e6b325]/50 hover:text-[#f5d77e] disabled:opacity-50"
+            >
+              {refreshing ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          >
+            <span>
+              {data ? "Couldn't refresh the dashboard — showing the last loaded figures. " : "Couldn't load the dashboard. "}
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              className="rounded-lg border border-rose-400/40 px-3 py-1.5 font-semibold text-rose-100 transition hover:bg-rose-500/20"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-4">
           {stats.map((stat, index) => (
             <motion.div
               key={stat.label}
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.09, duration: 0.5 }}
+              initial={{ opacity: 0, y: 30, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ delay: index * 0.07, duration: 0.5 }}
               className="h-full"
             >
-              <HoloCard className="h-full min-h-[195px]">
-                <div className="relative z-10 flex h-full min-h-[195px] flex-col justify-between p-5">
+              <HoloCard className="h-full min-h-[170px]">
+                <div className="relative z-10 flex h-full min-h-[170px] flex-col justify-between p-5">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-extrabold leading-snug tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                      {stat.label}
-                    </span>
+                    <span className="text-xs font-medium text-stone-300">{stat.label}</span>
 
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E6B325]/50 bg-[#E6B325]/20 text-2xl font-black text-[#FFE08A] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e6b325]/30 bg-[#e6b325]/15 text-xl text-[#ffe28a] shadow-[0_0_18px_rgba(230,179,37,0.12)]">
                       {stat.icon}
                     </span>
                   </div>
 
                   <div>
-                    <motion.p
-                      initial={{ opacity: 0, scale: 0.85 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: 0.25 + index * 0.1 }}
-                      className="mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
-                    >
-                      {stat.value}
-                    </motion.p>
+                    {stat.value === undefined ? (
+                      waiting ? (
+                        <span className="mt-5 block h-10 w-20 animate-pulse rounded-lg bg-white/10" aria-label="Loading" />
+                      ) : (
+                        <p className="mt-5 font-display text-4xl font-bold tracking-tight text-stone-500">—</p>
+                      )
+                    ) : (
+                      <motion.p
+                        key={stat.value}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.15 }}
+                        className="mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-4xl font-bold tracking-tight text-transparent"
+                      >
+                        {stat.value.toLocaleString("en-IN")}
+                      </motion.p>
+                    )}
 
-                    <div className="my-4 h-px bg-gradient-to-r from-white/35 via-[#E6B325]/60 to-transparent" />
+                    {stat.share !== undefined ? (
+                      <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/15" role="presentation">
+                        <motion.div
+                          className="h-full rounded-full bg-gradient-to-r from-[#a87511] via-[#e6b325] to-[#fff0b5]"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${stat.share}%` }}
+                          transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="mt-4 h-px bg-white/15" />
+                    )}
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                        {stat.change}
-                      </span>
-
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#FFE08A] shadow-[0_0_10px_#E6B325]" />
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-stone-300">{stat.hint || "\u00A0"}</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#ffe28a] shadow-[0_0_10px_#e6b325]" />
                     </div>
                   </div>
                 </div>
@@ -754,31 +1105,33 @@ export default function Dashboard() {
       </section>
 
       {/* CHART AND OPERATIONS */}
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
         <GlowCard className="p-5 sm:p-6 xl:col-span-2">
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">Booking Activity</h2>
-              <p className="mt-1 text-xs text-stone-500">
-                Golden sand flowing through glass tubes
-              </p>
+          <SectionHeader
+            eyebrow="Activity"
+            title="Booking Activity"
+            subtitle="Golden sand flowing through glass tubes"
+            aside={<HeaderChip>Particle Visualization</HeaderChip>}
+            className="mb-0"
+          />
+
+          {weeklySeries && monthlySeries ? (
+            <BookingParticleChart
+              weeklyData={weeklySeries}
+              monthlyData={monthlySeries}
+              weeklyBadge="7 days"
+              monthlyBadge="6 months"
+            />
+          ) : (
+            <div className="mt-5 grid h-[290px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading booking activity…" : "Booking activity is unavailable right now."}
             </div>
-
-            <span className="rounded-lg border border-[#e6b325]/20 bg-[#e6b325]/5 px-3 py-2 text-xs text-[#e6b325]">
-              Particle Visualization
-            </span>
-          </div>
-
-          <BookingParticleChart />
+          )}
         </GlowCard>
 
+        {/* OPERATIONS */}
         <GlowCard className="p-5 sm:p-6">
-          <div className="relative">
-            <h2 className="text-lg font-semibold">Operations</h2>
-            <p className="mt-1 text-xs text-stone-500">
-              Management shortcuts
-            </p>
-          </div>
+          <SectionHeader eyebrow="Shortcuts" title="Operations" subtitle="Management shortcuts" className="mb-0" />
 
           <div className="relative mt-6 space-y-3">
             {shortcuts.map((item, index) => (
@@ -819,7 +1172,119 @@ export default function Dashboard() {
         </GlowCard>
       </section>
 
-      {/* LATEST REQUESTS */}
+      {/* TRENDS AND STATUS BREAKDOWN */}
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
+        <GlowCard className="p-5 sm:p-6 xl:col-span-2">
+          <SectionHeader
+            eyebrow="Trends"
+            title="Monthly Trends"
+            subtitle="Bookings and enquiries received, last 6 months"
+            aside={
+              <HeaderChip>
+                {data
+                  ? `${data.monthlyTrend.reduce((n, p) => n + p.bookings, 0)} bookings · ${data.monthlyTrend.reduce((n, p) => n + p.enquiries, 0)} enquiries`
+                  : "—"}
+              </HeaderChip>
+            }
+          />
+          {data ? (
+            <TrendChart points={data.monthlyTrend} />
+          ) : (
+            <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading trends…" : "Trends are unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+
+        <GlowCard className="p-5 sm:p-6">
+          <SectionHeader
+            eyebrow="Breakdown"
+            title="Booking Status"
+            subtitle="All bookings by current status"
+            aside={data ? <HeaderChip>{b?.total ?? 0} total</HeaderChip> : undefined}
+          />
+          {data ? (
+            <StatusBars slices={bookingSlices} total={b?.total ?? 0} emptyText="No bookings yet. The status breakdown appears once bookings are received." />
+          ) : (
+            <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading…" : "Unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+      </section>
+
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
+        <GlowCard className="p-5 sm:p-6">
+          <SectionHeader
+            eyebrow="Breakdown"
+            title="Enquiry Status"
+            subtitle="All enquiries by current status"
+            aside={data ? <HeaderChip>{e?.total ?? 0} total</HeaderChip> : undefined}
+          />
+          {data ? (
+            <DonutChart slices={enquirySlices} total={e?.total ?? 0} centerLabel="Enquiries" emptyText="No enquiries yet. The status breakdown appears once enquiries are received." />
+          ) : (
+            <div className="grid min-h-[220px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading…" : "Unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+
+        <GlowCard className="p-5 sm:p-6 xl:col-span-2">
+          <SectionHeader
+            eyebrow="Live feed"
+            title="Recent Activity"
+            subtitle="Latest submissions, status updates and staff assignments"
+            aside={data && feed.length > 0 ? <HeaderChip>Latest {feed.length}</HeaderChip> : undefined}
+            className="mb-4"
+          />
+
+          {waiting ? (
+            <div className="space-y-3" aria-busy="true">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+              ))}
+            </div>
+          ) : feed.length === 0 ? (
+            <div className="grid min-h-[180px] place-items-center rounded-xl border border-dashed border-white/10 bg-black/20 text-xs text-stone-400">
+              No activity yet. New bookings, enquiries and status updates will appear here.
+            </div>
+          ) : (
+            <ol className="relative space-y-1 pr-1 [scrollbar-width:thin] xl:max-h-[470px] xl:overflow-y-auto">
+              {feed.map((item, index) => (
+                <motion.li
+                  key={item.id}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: index * 0.04 }}
+                  className="flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-white/[0.04]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border text-base"
+                    style={{ borderColor: `${item.color}55`, background: `${item.color}1f`, color: item.color }}
+                  >
+                    {item.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-semibold text-white">{item.title}</p>
+                    <p className="break-words text-xs text-stone-400">{item.detail}</p>
+                  </div>
+                  <time
+                    dateTime={item.at}
+                    title={formatIstDateTime(new Date(item.at))}
+                    className="shrink-0 pt-0.5 text-[10px] uppercase tracking-wider text-stone-500"
+                  >
+                    {timeAgo(item.at)}
+                  </time>
+                </motion.li>
+              ))}
+            </ol>
+          )}
+        </GlowCard>
+      </section>
+
+      {/* LATEST REQUESTS - RICH GOLD GHOST FIBERS */}
       <motion.section
         initial={{ opacity: 0, y: 25 }}
         animate={{ opacity: 1, y: 0 }}
@@ -844,7 +1309,11 @@ export default function Dashboard() {
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#111111]/30 p-5 backdrop-blur-[3px] sm:p-6">
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#FFB800]">
+                <span aria-hidden="true" className="h-px w-5 bg-[#FFB800]/70" />
+                Bookings
+              </p>
+              <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-white sm:text-xl">
                 Latest Requests
               </h2>
               <p className="mt-1 text-xs text-stone-300">
@@ -866,7 +1335,7 @@ export default function Dashboard() {
             <table className="w-full min-w-[700px] text-left">
               <thead>
                 <tr className="border-b border-white/[0.08] bg-black/35">
-                  {["Booking ID", "Customer", "Service", "Date", "Status"].map(
+                  {["Booking ID", "Customer", "Event", "Event Date", "Status"].map(
                     (heading) => (
                       <th
                         key={heading}
@@ -889,19 +1358,19 @@ export default function Dashboard() {
                     className="border-b border-white/[0.06] bg-[#111111]/35 transition-colors duration-300 hover:bg-[#FFB800]/[0.09]"
                   >
                     <td className="px-5 py-4 text-sm font-semibold text-[#FFE3A0]">
-                      {booking.id}
+                      {booking.referenceNumber}
                     </td>
 
                     <td className="px-5 py-4 text-sm font-semibold text-white">
-                      {booking.customer}
+                      {booking.fullName}
                     </td>
 
                     <td className="px-5 py-4 text-sm text-stone-200">
-                      {booking.service}
+                      {booking.eventType}
                     </td>
 
                     <td className="px-5 py-4 text-sm text-stone-200">
-                      {booking.date}
+                      {formatEventDate(booking.eventDate)}
                     </td>
 
                     <td className="px-5 py-4">
@@ -910,13 +1379,21 @@ export default function Dashboard() {
                   </motion.tr>
                 ))}
 
-                {latestBookings.length === 0 && (
+                {waiting && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-12 text-center text-sm text-stone-400">
+                      Loading booking requests…
+                    </td>
+                  </tr>
+                )}
+
+                {!waiting && latestBookings.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}
                       className="px-5 py-12 text-center text-sm text-stone-400"
                     >
-                      No booking requests available.
+                      {error && !data ? "Booking requests couldn't be loaded." : "No booking requests available."}
                     </td>
                   </tr>
                 )}
@@ -927,6 +1404,70 @@ export default function Dashboard() {
 
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-px bg-gradient-to-r from-transparent via-[#FFB800]/60 to-transparent" />
       </motion.section>
+
+      {/* LATEST ENQUIRIES */}
+      <GlowCard className="p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] p-5 sm:p-6">
+          <div>
+            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#e6b325]">
+              <span aria-hidden="true" className="h-px w-5 bg-[#e6b325]/70" />
+              Enquiries
+            </p>
+            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-white sm:text-xl">Latest Enquiries</h2>
+            <p className="mt-1 text-xs text-stone-500">Recently received customer enquiries</p>
+          </div>
+
+          <a
+            href="/admin/enquiries"
+            className="rounded-lg border border-[#e6b325]/30 bg-[#111111]/60 px-4 py-2 text-xs font-semibold text-[#ffe3a0] transition-all duration-300 hover:border-[#ffe3a0] hover:bg-[#e6b325] hover:text-black"
+          >
+            View All Enquiries →
+          </a>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[600px] text-left">
+            <thead>
+              <tr className="border-b border-white/[0.08] bg-black/35">
+                {["Reference", "Customer", "Submitted", "Status"].map((heading) => (
+                  <th key={heading} className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#FFB800]">
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {latestEnquiries.map((enquiry) => (
+                <tr key={enquiry.id} className="border-b border-white/[0.06] transition-colors duration-300 hover:bg-[#FFB800]/[0.07]">
+                  <td className="px-5 py-4 text-sm font-semibold text-[#FFE3A0]">{enquiry.referenceNumber}</td>
+                  <td className="px-5 py-4 text-sm font-semibold text-white">{enquiry.fullName}</td>
+                  <td className="px-5 py-4 text-sm text-stone-200">{formatIstDateTime(new Date(enquiry.submittedAt))}</td>
+                  <td className="px-5 py-4">
+                    <StatusBadge status={enquiry.status} />
+                  </td>
+                </tr>
+              ))}
+
+              {waiting && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-stone-400">
+                    Loading enquiries…
+                  </td>
+                </tr>
+              )}
+
+              {!waiting && latestEnquiries.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-stone-400">
+                    {error && !data ? "Enquiries couldn't be loaded." : "No enquiries received yet."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </GlowCard>
 
       {/* FOOTER */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-5 text-[10px] uppercase tracking-[0.15em] text-stone-600">

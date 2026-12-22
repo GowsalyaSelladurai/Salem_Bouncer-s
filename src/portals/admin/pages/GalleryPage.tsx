@@ -1162,6 +1162,9 @@ export default function GalleryPage() {
         .gallery-page .gallery-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
         .gallery-page .gallery-hero { gap: clamp(14px, 2.5vw, 36px); padding: clamp(18px, 3vw, 42px); }
         .gallery-page .gallery-viewer { padding: clamp(8px, 2vw, 28px); }
+        /* Keep the preview clear of the fixed admin header without resizing the photo. */
+        .gallery-page .gallery-viewer-image-wrap { transform: translateY(28px); }
+        .gallery-page .gallery-viewer-close { top: 82px; right: 25px; }
         .gallery-page .gallery-viewer-image { max-width: min(88vw, 1100px); max-height: 78dvh; }
 
         /* ===== FIXED, EQUAL-SIZE GALLERY CARDS =====
@@ -1208,6 +1211,8 @@ export default function GalleryPage() {
           .gallery-page .gallery-actions { width:100%; }
           .gallery-page .gallery-search { flex:1 1 100%; width:100%; }
           .gallery-page .gallery-viewer { padding: 8px; }
+          .gallery-page .gallery-viewer-image-wrap { transform: translateY(22px); }
+          .gallery-page .gallery-viewer-close { top: 76px; right: 12px; }
           .gallery-page .gallery-viewer-image { max-width: 96vw; max-height: 68dvh; }
           .gallery-page .gallery-viewer-nav { width: 36px; height: 36px; }
         }

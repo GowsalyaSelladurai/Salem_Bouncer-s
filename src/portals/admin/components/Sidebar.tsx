@@ -1,9 +1,12 @@
+
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { useApplications } from "@/context/ApplicationsContext";
+import { useAdminAuth } from "@/context/AdminAuthContext";
+import LogoutButton from "@/components/admin/LogoutButton";
 
 const NAV = [
   { href: "/customer", title: "Customer Home page", icon: "⌂", external: true },
@@ -28,6 +31,30 @@ interface SidebarProps {
 export default function Sidebar({ open, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const { pendingCount } = useApplications();
+  const { admin } = useAdminAuth();
+
+  const isSuperAdmin = admin?.role === "SUPER_ADMIN";
+
+  const displayName = isSuperAdmin
+    ? "Super Admin"
+    : admin?.name?.trim() || "Admin";
+
+  const avatar = isSuperAdmin
+    ? "S"
+    : displayName.charAt(0).toUpperCase();
+
+  const navigation = [
+    ...NAV,
+    ...(isSuperAdmin
+      ? [
+          {
+            href: "admins",
+            title: "Manage Admins",
+            icon: "♛",
+          },
+        ]
+      : []),
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -106,21 +133,20 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
             WebkitOverflowScrolling: "touch",
           }}
         >
-          {NAV.map((item) => {
-            const href = item.external
+          {navigation.map((item) => {
+            const href = "external" in item && item.external
               ? item.href
               : `/admin/${item.href}`;
 
-            const isActive = item.external
+            const isExternal = "external" in item && item.external;
+
+            const isActive = isExternal
               ? pathname === item.href
               : item.href === "dashboard"
                 ? pathname === "/admin" ||
                   pathname === "/admin/dashboard"
-                : item.href === "hire"
-                  ? pathname === href ||
-                    pathname.startsWith(`${href}/`)
-                  : pathname === href ||
-                    pathname.startsWith(`${href}/`);
+                : pathname === href ||
+                  pathname.startsWith(`${href}/`);
 
             return (
               <Link
@@ -138,7 +164,6 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
                     : "border border-transparent text-white/80 hover:border-[#E9A12A]/30 hover:bg-[#E9A12A]/15 hover:text-[#FFD47A]"
                 }`}
               >
-                {/* ICON */}
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center text-xl transition-all duration-300 ${
                     isActive
@@ -149,7 +174,6 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
                   {item.icon}
                 </span>
 
-                {/* LABEL */}
                 {open && (
                   <span className="flex min-w-0 flex-1 items-center justify-between">
                     <span className="truncate text-[12px] font-semibold tracking-wide">
@@ -164,7 +188,6 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
                   </span>
                 )}
 
-                {/* COLLAPSED HIRE COUNT */}
                 {!open && item.href === "hire" && pendingCount > 0 && (
                   <span className="absolute right-2 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E9A12A] px-1 text-[9px] font-bold text-[#252525]">
                     {pendingCount}
@@ -175,7 +198,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
           })}
         </nav>
 
-        {/* ADMIN PROFILE */}
+        {/* LOGGED-IN ADMIN PROFILE */}
         <div className="shrink-0 border-t border-[#E9A12A]/25 p-3">
           <div
             className={`flex items-center rounded-xl border border-[#E9A12A]/25 bg-[#E9A12A]/10 p-2 ${
@@ -183,34 +206,34 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
             }`}
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F3C66D] to-[#B77A20] text-lg font-extrabold text-[#252525] shadow-[0_0_15px_rgba(233,161,42,0.2)]">
-              A
+              {avatar}
             </div>
 
             {open && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-white">
-                  Administrator
+                  {displayName}
                 </p>
 
                 <p className="mt-1 text-[9px] uppercase tracking-[1.5px] text-[#E9A12A]">
-                  Super Admin
+                  {isSuperAdmin ? "SUPER ADMIN" : "ADMIN"}
                 </p>
               </div>
             )}
           </div>
 
           {/* LOGOUT */}
-          <Link
-            href="/admin/login"
+          <LogoutButton
             title={!open ? "Logout" : undefined}
-            className={`mt-3 flex h-10 items-center rounded-lg text-xs font-semibold text-white/70 transition-all duration-300 hover:bg-red-500/15 hover:text-red-300 ${
+            className={`mt-3 flex h-10 w-full items-center rounded-lg text-xs font-semibold text-white/70 transition-all duration-300 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50 ${
               open ? "gap-3 px-4" : "justify-center"
             }`}
           >
-            <span className="text-lg">↪</span>
-
-            {open && <span>Logout</span>}
-          </Link>
+            <>
+              <span className="text-lg">↪</span>
+              {open && <span>Logout</span>}
+            </>
+          </LogoutButton>
         </div>
       </aside>
 

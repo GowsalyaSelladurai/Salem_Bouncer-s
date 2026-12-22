@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import type { Staff } from "@/types";
 
-export default function StaffCard({ s }: { s: Staff }) {
+export default function TeamStaffCard({ s }: { s: Staff }) {
   const [showProfile, setShowProfile] = useState(false);
 
   const closeProfile = () => setShowProfile(false);

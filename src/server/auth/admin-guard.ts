@@ -57,8 +57,15 @@ export async function authenticateAdminToken(
     throw unauthorized("Your session is no longer valid. Please sign in again.");
   }
 
-  if (session.role !== "ADMIN" || user.role !== "ADMIN") {
+  const isAdminRole =
+  user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+
+  if (!isAdminRole) {
     throw forbidden("Administrator privileges are required.");
+  }
+
+  if (session.role !== user.role) {
+    throw unauthorized("Your role has changed. Please sign in again.");
   }
 
   return {
@@ -78,6 +85,22 @@ export async function requireAdmin(request: Request): Promise<AdminIdentity> {
   return authenticateAdminToken(token);
 }
 
+/**
+ * Allows only SUPER_ADMIN users to manage administrator accounts.
+ */
+export async function requireSuperAdmin(
+  request: Request
+): Promise<AdminIdentity> {
+  const admin = await requireAdmin(request);
+
+  if (admin.role !== "SUPER_ADMIN") {
+    throw forbidden(
+      "Only Super Admin can manage administrator accounts."
+    );
+  }
+
+  return admin;
+}
 /**
  * Batch-resolves `User.name` for any UUID values in `rawIds` in a single query.
  */

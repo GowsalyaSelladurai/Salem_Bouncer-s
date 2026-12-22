@@ -1,3 +1,4 @@
+
 import type { BookingModelValue, BookingStatusValue } from "@/lib/booking-constants";
 
 export interface PublicServiceItem {
@@ -13,7 +14,6 @@ export interface PublicStaffItem {
   code: string;
   displayName: string;
   photoUrl: string | null;
-  secondaryPhotoUrl?: string | null;
   serviceCategory: string;
   gender: string;
   heightCm: number;
@@ -31,7 +31,6 @@ export interface PublicPackageItem {
   id: string;
   code: string;
   name: string;
-  imageUrl?: string | null;
   description: string;
   priceInr: number;
   includedStaffCount: number;
@@ -201,7 +200,6 @@ export interface AdminStaffItem {
   code: string;
   displayName: string;
   photoUrl: string | null;
-  secondaryPhotoUrl: string | null;
   serviceCategory: string;
   gender: string;
   heightCm: number;
@@ -237,7 +235,6 @@ export interface AdminPackageItem {
   id: string;
   code: string;
   name: string;
-  imageUrl: string | null;
   description: string;
   priceInr: number;
   includedStaffCount: number;
@@ -255,14 +252,7 @@ export interface AdminPackageItem {
 export interface AdminPackageListData {
   items: AdminPackageItem[];
   services: PublicServiceItem[];
-  staffOptions: {
-    id: string;
-    code: string;
-    displayName: string;
-    serviceCategory: string;
-    isActive: boolean;
-    serviceIds: string[];
-  }[];
+  staffOptions: { id: string; code: string; displayName: string; serviceCategory: string; isActive: boolean }[];
   counts: {
     total: number;
     active: number;
@@ -371,7 +361,40 @@ export interface DashboardBookingStatusCounts {
   CANCELLED: number;
 }
 
+export interface DashboardEnquiryStatusCounts {
+  total: number;
+  NEW: number;
+  IN_PROGRESS: number;
+  CONTACTED: number;
+  RESOLVED: number;
+  CLOSED: number;
+  SPAM: number;
+}
+
+/** One bucket of a trend series (a calendar month or day in IST). */
+export interface DashboardTrendPoint {
+  /** "YYYY-MM" for monthly buckets, "YYYY-MM-DD" for daily buckets. */
+  key: string;
+  /** Short axis label, e.g. "Dec" or "Mon". */
+  label: string;
+  bookings: number;
+  enquiries: number;
+}
+
 export interface AdminDashboardData {
+  /** ISO timestamp of when these figures were calculated. */
+  generatedAt: string;
+  /** All-time figures, independent of the period filter. */
+  totals: {
+    /** Unique customers (distinct normalized phone numbers across bookings and enquiries). */
+    customers: number;
+    bookings: DashboardBookingStatusCounts;
+    enquiries: DashboardEnquiryStatusCounts;
+  };
+  /** Bookings and enquiries received per IST month, last 6 months, oldest first (zero-filled). */
+  monthlyTrend: DashboardTrendPoint[];
+  /** Bookings and enquiries received per IST day, last 7 days, oldest first (zero-filled). */
+  dailyTrend: DashboardTrendPoint[];
   filter: {
     preset: DashboardDatePreset;
     from: string | null;

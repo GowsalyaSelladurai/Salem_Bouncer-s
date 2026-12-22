@@ -1126,7 +1126,38 @@ const cardStyle = `
   border-right: 2px solid #263440 !important;
   transform: rotate(45deg) !important;
 }
-`;
+
+/* HERO BANNER VIDEO ONLY */
+.sbx-services-page .sbx-banner-video-card {
+  grid-column: 1 / -1 !important;
+  justify-self: center !important;
+  width: min(100%, 360px) !important;
+  height: 480px !important;
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(189,152,89,.55) !important;
+  border-radius: 26px !important;
+  background: #101820 !important;
+  box-shadow: 0 18px 45px rgba(20,35,45,.18) !important;
+}
+
+.sbx-services-page .sbx-banner-video {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  background: #101820 !important;
+}
+
+@media (max-width: 640px) {
+  .sbx-services-page .sbx-banner-video-card {
+    width: min(100%, 300px) !important;
+    height: 420px !important;
+    border-radius: 22px !important;
+  }
+}`;
 
 
 export default function Services() {
@@ -1318,12 +1349,22 @@ export default function Services() {
           <div className="sbx-showcase-orbit sbx-showcase-orbit-one" />
           <div className="sbx-showcase-orbit sbx-showcase-orbit-two" />
 
-          <div className="sbx-showcase-image-wrap" key={i}>
-            <img
-              src={cardImages[i % cardImages.length]}
-              alt={s.name}
-              className="sbx-showcase-image"
-            />
+          <div className="sbx-banner-video-card">
+            <video
+              className="sbx-banner-video"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              aria-label="Salem Bouncers promotional video"
+            >
+              <source
+                src="/videos/salem-bouncers-banner.mp4"
+                type="video/mp4"
+              />
+              Your browser does not support video.
+            </video>
           </div>
 
           <div className="sbx-showcase-floating-label">

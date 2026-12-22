@@ -216,15 +216,14 @@ export default function Team() {
 
               <SmokeCursor />
 
-              <div className="relative z-4 grid grid-cols-2 gap-4 md:grid-cols xl:grid-cols-4">
-                {list.map((s) => (
-                  <TeamStaffCard
-                    key={s.id}
-                    s={s}
-                    onView={setSel}
-                  />
-                ))}
-              </div>
+              <div className="relative z-4 grid grid-cols-1 gap-3 min-[500px]:grid-cols-2 md:gap-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5">
+              {list.map((s) => (
+                <TeamStaffCard
+                  key={s.id}
+                  s={s}
+              />
+                 ))}
+             </div>
 
               {/* EMPTY STATE */}
               {!list.length && (
