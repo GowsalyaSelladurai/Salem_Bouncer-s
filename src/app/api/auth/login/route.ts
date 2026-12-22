@@ -100,10 +100,10 @@ export const POST = withApiHandler("auth.login", async (request, { requestId, lo
     throw unauthorized("This administrator account is inactive.");
   }
 
-  if (user.role !== "ADMIN") {
-    log.warn("admin login failed", { reason: "non_admin_role", adminId: user.id });
-    throw forbidden("Administrator privileges are required.");
-  }
+  if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
+  log.warn("admin login failed", { reason: "non_admin_role", adminId: user.id });
+  throw forbidden("Administrator privileges are required.");
+}
 
   await prisma.user.update({
     where: { id: user.id },

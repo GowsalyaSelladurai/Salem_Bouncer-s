@@ -1,17 +1,57 @@
+
 "use client";
 
 import Image from "next/image";
 import Dropdown from "@/components/shared/Dropdown";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 
 interface TopbarProps {
   onMenuToggle: () => void;
 }
 
 export default function Topbar({ onMenuToggle }: TopbarProps) {
+  const { admin, logout, loggingOut } = useAdminAuth();
+
+  const isSuperAdmin = admin?.role === "SUPER_ADMIN";
+
+  const displayName = isSuperAdmin
+    ? "Super Admin"
+    : admin?.name?.trim() || "Admin";
+
+  const avatar = isSuperAdmin
+    ? "S"
+    : displayName.charAt(0).toUpperCase();
+
+  const profileItems = [
+    ...(isSuperAdmin
+      ? [
+          {
+            label: "Manage Admins",
+            href: "/admin/admins",
+          },
+        ]
+      : []),
+    {
+      label: "Dashboard",
+      href: "/admin/dashboard",
+    },
+    {
+      label: "Commission settings",
+      href: "/admin/finance",
+    },
+    {
+      label: "Logout",
+      onClick: async () => {
+        if (loggingOut) return;
+        await logout();
+      },
+    },
+  ];
+
   return (
     <header className="relative z-40 flex h-16 min-h-16 items-center justify-between overflow-visible border-b border-[#E9A12A]/30 bg-[#75602F] px-4 shadow-[0_8px_35px_rgba(0,0,0,0.25)]">
 
-      {/* Background glow */}
+      {/* BACKGROUND GLOW */}
       <div className="pointer-events-none absolute left-1/4 top-0 h-full w-64 bg-[#F3C66D]/[0.08] blur-[70px]" />
 
       {/* CLICKABLE HEADER LOGO */}
@@ -72,34 +112,25 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           />
         </div>
 
-        {/* ADMIN PROFILE */}
+        {/* LOGGED-IN ADMIN PROFILE */}
         <div className="flex items-center gap-2 rounded-lg border border-[#F3C66D]/40 bg-[#263B3C]/20 p-0.5 transition-all duration-300 hover:border-[#F3C66D]">
 
           <div className="hidden h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#E6B325] to-[#8B6508] text-lg font-bold text-black shadow-[0_0_15px_rgba(212,160,23,0.2)] sm:flex">
-            A
+            {avatar}
           </div>
 
           <Dropdown
-            label="👤 Admin"
-            items={[
-              {
-                label: "Dashboard",
-                href: "/admin/dashboard",
-              },
-              {
-                label: "Commission settings",
-                href: "/admin/finance",
-              },
-              {
-                label: "Logout",
-                href: "/admin/login",
-              },
-            ]}
+            label={
+              isSuperAdmin
+                ? "👑 Super Admin"
+                : `👤 ${displayName}`
+            }
+            items={profileItems}
           />
         </div>
       </div>
 
-      {/* Bottom gold highlight */}
+      {/* BOTTOM GOLD HIGHLIGHT */}
       <div className="pointer-events-none absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-transparent via-[#F3C66D]/80 to-transparent" />
     </header>
   );
