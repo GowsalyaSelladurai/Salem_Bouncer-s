@@ -1,5 +1,6 @@
 "use client";
 
+import "@/styles/services-premium.css";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SERVICES, PACKAGES, STAFF } from "@/data/mock";
