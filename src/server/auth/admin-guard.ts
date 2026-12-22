@@ -57,8 +57,15 @@ export async function authenticateAdminToken(
     throw unauthorized("Your session is no longer valid. Please sign in again.");
   }
 
-  if (session.role !== "ADMIN" || user.role !== "ADMIN") {
+  const role = user.role as string;
+  const isAdminRole = role === "ADMIN" || role === "SUPER_ADMIN";
+
+  if (!isAdminRole) {
     throw forbidden("Administrator privileges are required.");
+  }
+
+  if (session.role !== role) {
+    throw unauthorized("Your role has changed. Please sign in again.");
   }
 
   return {
@@ -76,6 +83,23 @@ export async function authenticateAdminToken(
 export async function requireAdmin(request: Request): Promise<AdminIdentity> {
   const token = extractCookieValue(request.headers.get("cookie"), SESSION_COOKIE);
   return authenticateAdminToken(token);
+}
+
+/**
+ * Allows only SUPER_ADMIN users to manage administrator accounts.
+ */
+export async function requireSuperAdmin(
+  request: Request,
+): Promise<AdminIdentity> {
+  const admin = await requireAdmin(request);
+
+  if ((admin.role as string) !== "SUPER_ADMIN") {
+    throw forbidden(
+      "Only Super Admin can manage administrator accounts.",
+    );
+  }
+
+  return admin;
 }
 
 /**

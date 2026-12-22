@@ -24,6 +24,7 @@ datasource db {
 
 enum UserRole {
   ADMIN @map("admin")
+  SUPER_ADMIN @map("super_admin")
 
   @@map("user_role")
 }

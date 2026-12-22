@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { SERVICES, STAFF } from "@/data/mock";
+import { fetchBookingCatalog, peekBookingCatalogCache } from "@/lib/api/booking-client";
+import type { PublicServiceItem, PublicStaffItem } from "@/types/booking-api";
 
 import TeamStaffCard from "../components/TeamStaffCard";
 import SmokeCursor from "../components/SmokeCursor";
@@ -32,6 +33,49 @@ const INIT: F = {
 
 export default function Team() {
   const [f, setF] = useState<F>(INIT);
+  const [services, setServices] = useState<PublicServiceItem[]>([]);
+  const [staff, setStaff] = useState<PublicStaffItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const loadCatalog = useCallback((signal?: AbortSignal) => {
+    const cached = peekBookingCatalogCache();
+    if (cached) {
+      setServices(cached.data.services);
+      setStaff(cached.data.staff);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+
+    return fetchBookingCatalog(signal)
+      .then((catalog) => {
+        if (signal?.aborted) return;
+        setServices(catalog.services);
+        setStaff(catalog.staff);
+        setError(null);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (signal?.aborted) return;
+        if (!cached) {
+          setError(err instanceof Error ? err.message : "Failed to load team profiles.");
+        }
+      })
+      .finally(() => {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCatalog(controller.signal);
+    return () => controller.abort();
+  }, [attempt, loadCatalog]);
 
   const set = <K extends keyof F>(k: K, v: F[K]) => {
     setF((previous) => ({
@@ -40,12 +84,12 @@ export default function Team() {
     }));
   };
 
-  const list = STAFF.filter(
+  const list = staff.filter(
     (s) =>
-      (!f.service || s.service === f.service) &&
-      (!f.gender || s.gender === f.gender) &&
-      s.height >= f.h &&
-      (s.weight === null ? f.w === INIT.w : s.weight >= f.w)
+      (!f.service || (s.services ?? []).some((svc) => svc.slug === f.service)) &&
+      (!f.gender || s.gender.toLowerCase() === f.gender.toLowerCase()) &&
+      s.heightCm >= f.h &&
+      (s.weightKg === null ? f.w === INIT.w : s.weightKg >= f.w)
   );
 
   return (
@@ -101,8 +145,8 @@ export default function Team() {
                 >
                   <option value="">All Services</option>
 
-                  {SERVICES.map((s) => (
-                    <option key={s.slug} value={s.name}>
+                  {services.map((s) => (
+                    <option key={s.id} value={s.slug}>
                       {s.name}
                     </option>
                   ))}
@@ -211,7 +255,7 @@ export default function Team() {
 
               <SmokeCursor />
 
-              <div className="relative z-4 grid grid-cols-2 gap-4 md:grid-cols xl:grid-cols-4">
+              <div className="relative z-4 grid grid-cols-1 gap-3 min-[500px]:grid-cols-2 md:gap-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5">
                 {list.map((s) => (
                   <TeamStaffCard
                     key={s.id}
@@ -220,8 +264,32 @@ export default function Team() {
                 ))}
               </div>
 
-              {/* EMPTY STATE */}
-              {!list.length && (
+              {/* LOADING / ERROR / EMPTY STATE */}
+              {loading && !staff.length ? (
+                <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+                  <p className="text-sm font-semibold text-[#292929]/80">
+                    Loading team profiles...
+                  </p>
+                </div>
+              ) : error && !staff.length ? (
+                <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
+                  <h3 className="text-xl font-bold text-[#111111]">
+                    Unable to Load Team
+                  </h3>
+
+                  <p className="mt-2 text-sm text-[#292929]/70">
+                    {error}
+                  </p>
+
+                  <button
+                    type="button"
+                    className="mt-5 rounded-lg bg-[#E6B325] px-5 py-3 text-xs font-bold uppercase text-[#111111]"
+                    onClick={() => setAttempt((prev) => prev + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : !list.length && (
                 <div className="relative z-10 flex min-h-[350px] flex-col items-center justify-center p-8 text-center">
                   <h3 className="text-xl font-bold text-[#111111]">
                     No Profiles Found

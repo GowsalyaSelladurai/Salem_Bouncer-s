@@ -35,6 +35,10 @@ function jsonAuthError(
   );
 }
 
+function hasAdminAccess(role: string | undefined): boolean {
+  return role === "ADMIN" || role === "SUPER_ADMIN";
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -51,13 +55,13 @@ export async function middleware(request: NextRequest) {
   }
 
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
-  const isAdminSession = Boolean(session && session.role === "ADMIN");
+  const isAdminSession = Boolean(session && hasAdminAccess(session.role));
 
   if (isAdminApi || isProtectedAuthApi) {
     if (!session) {
       return jsonAuthError(request, 401, "UNAUTHORIZED", "Authentication required.");
     }
-    if (session.role !== "ADMIN") {
+    if (!hasAdminAccess(session.role)) {
       return jsonAuthError(request, 403, "FORBIDDEN", "Administrator privileges are required.");
     }
     return NextResponse.next();

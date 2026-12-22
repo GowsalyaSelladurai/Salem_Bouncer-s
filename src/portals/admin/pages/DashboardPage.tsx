@@ -2,10 +2,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { BOOKINGS } from "@/data/mock";
+import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, type BookingStatusValue } from "@/lib/booking-constants";
+import { formatIstDateTime } from "@/lib/booking-interval";
+import { ENQUIRY_STATUSES, ENQUIRY_STATUS_LABELS, type EnquiryStatusValue } from "@/lib/enquiry-constants";
 import StatusBadge from "@/portals/admin/components/StatusBadge";
+import type { StatusSlice } from "@/portals/admin/components/DashboardCharts";
+import type { AdminDashboardData } from "@/types/booking-api";
+import type { ApiResponse } from "@/types/enquiry-api";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const HoloCard = dynamic(
   () => import("@/portals/admin/components/HoloCard"),
@@ -13,7 +18,7 @@ const HoloCard = dynamic(
     loading: () => (
       <div
         aria-hidden="true"
-        className="h-full min-h-[195px] rounded-2xl border border-[#e6b325]/25 bg-[#111111]/80"
+        className="h-full min-h-[170px] rounded-2xl border border-[#e6b325]/25 bg-[#111111]/80"
       />
     ),
   },
@@ -41,13 +46,145 @@ const BookingParticleChart = dynamic(
   { ssr: false },
 );
 
-const stats = [
-  { label: "Total Enquiries", value: 48, change: "+12.5%", icon: "✦", color: "amber" },
-  { label: "Pending Requests", value: 9, change: "Needs attention", icon: "◷", color: "orange" },
-  { label: "Confirmed Bookings", value: 21, change: "+8.2%", icon: "✓", color: "emerald" },
-  { label: "Completed Events", value: 14, change: "This period", icon: "◆", color: "sky" },
-  { label: "Cancelled", value: 4, change: "Cancelled requests", icon: "×", color: "rose" },
-];
+const TrendChart = dynamic(
+  () => import("@/portals/admin/components/DashboardCharts").then((m) => m.TrendChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+        Loading trends…
+      </div>
+    ),
+  },
+);
+
+const StatusBars = dynamic(
+  () => import("@/portals/admin/components/DashboardCharts").then((m) => m.StatusBars),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+        Loading…
+      </div>
+    ),
+  },
+);
+
+const DonutChart = dynamic(
+  () => import("@/portals/admin/components/DashboardCharts").then((m) => m.DonutChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid min-h-[220px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+        Loading…
+      </div>
+    ),
+  },
+);
+
+/** The dashboard re-fetches this often (and when the tab becomes visible again). */
+const POLL_MS = 30_000;
+
+const BOOKING_COLORS: Record<BookingStatusValue, string> = {
+  PENDING: "#f4d77c",
+  UNDER_REVIEW: "#e6b325",
+  QUOTATION_SHARED: "#38bdf8",
+  CONFIRMED: "#34d399",
+  STAFF_ASSIGNED: "#2dd4bf",
+  COMPLETED: "#4ade80",
+  CANCELLED: "#fb7185",
+};
+
+const ENQUIRY_COLORS: Record<EnquiryStatusValue, string> = {
+  NEW: "#f4d77c",
+  IN_PROGRESS: "#e6b325",
+  CONTACTED: "#38bdf8",
+  RESOLVED: "#34d399",
+  CLOSED: "#a8a29e",
+  SPAM: "#fb7185",
+};
+
+function formatEventDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diff) || diff < 0) return "just now";
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return days < 30 ? `${days}d ago` : formatIstDateTime(new Date(iso));
+}
+
+/** Keeps the same array identity while its contents are unchanged, so chart animations don't restart on every refresh. */
+function useStable<T>(value: T): T {
+  const key = JSON.stringify(value);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => value, [key]);
+}
+
+interface FeedItem {
+  id: string;
+  at: string;
+  icon: string;
+  color: string;
+  title: string;
+  detail: string;
+}
+
+function buildActivityFeed(activity: AdminDashboardData["recentActivity"]): FeedItem[] {
+  const items: FeedItem[] = [];
+
+  for (const b of activity.bookings) {
+    items.push({
+      id: `booking-${b.id}`,
+      at: b.submittedAt,
+      icon: "▤",
+      color: "#e6b325",
+      title: `New booking ${b.referenceNumber}`,
+      detail: `${b.fullName} · ${b.eventType} · event on ${formatEventDate(b.eventDate)}`,
+    });
+  }
+  for (const e of activity.enquiries) {
+    items.push({
+      id: `enquiry-${e.id}`,
+      at: e.submittedAt,
+      icon: "✉",
+      color: "#38bdf8",
+      title: `New enquiry ${e.referenceNumber}`,
+      detail: `${e.fullName} · ${ENQUIRY_STATUS_LABELS[e.status as EnquiryStatusValue] ?? e.status}`,
+    });
+  }
+  for (const h of activity.statusChanges) {
+    items.push({
+      id: `status-${h.id}`,
+      at: h.createdAt,
+      icon: "⟳",
+      color: "#34d399",
+      title: `${h.referenceNumber} · ${h.fromStatus ? `${BOOKING_STATUS_LABELS[h.fromStatus]} → ` : ""}${BOOKING_STATUS_LABELS[h.toStatus]}`,
+      detail: `${h.note ? `${h.note} · ` : ""}by ${h.changedBy}`,
+    });
+  }
+  for (const a of activity.assignments) {
+    const active = a.status === "ACTIVE";
+    items.push({
+      id: `assign-${a.id}`,
+      at: active ? a.assignedAt : (a.replacedAt ?? a.assignedAt),
+      icon: "♙",
+      color: "#2dd4bf",
+      title: `${a.staffName} (${a.staffCode}) ${active ? "assigned to" : a.status === "REPLACED" ? "replaced on" : "removed from"} ${a.referenceNumber}`,
+      detail: a.replacementReason ?? (active ? "Staff assignment" : "Assignment ended"),
+    });
+  }
+
+  return items.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime()).slice(0, 10);
+}
 
 const shortcuts = [
   { title: "Booking Management", description: "Review customer requests", icon: "▤", href: "/admin/bookings" },
@@ -404,6 +541,42 @@ function HeroCommandGrid() {
    INTERACTIVE GLOW CARD
 ========================================================= */
 
+function SectionHeader({
+  eyebrow,
+  title,
+  subtitle,
+  aside,
+  className = "mb-5",
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  aside?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`relative flex flex-wrap items-start justify-between gap-3 ${className}`}>
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#e6b325]">
+          <span aria-hidden="true" className="h-px w-5 bg-[#e6b325]/70" />
+          {eyebrow}
+        </p>
+        <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-white sm:text-xl">{title}</h2>
+        {subtitle && <p className="mt-1 text-xs leading-relaxed text-stone-500">{subtitle}</p>}
+      </div>
+      {aside}
+    </div>
+  );
+}
+
+function HeaderChip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="whitespace-nowrap rounded-lg border border-[#e6b325]/20 bg-[#e6b325]/[0.06] px-3 py-1.5 text-xs font-medium text-[#f3d77e]">
+      {children}
+    </span>
+  );
+}
+
 function GlowCard({
   children,
   className = "",
@@ -547,7 +720,97 @@ function HeroShield() {
 ========================================================= */
 
 export default function Dashboard() {
-  const latestBookings = BOOKINGS.slice(0, 5);
+  const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async (manual = false) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    if (manual) setRefreshing(true);
+
+    try {
+      const res = await fetch("/api/admin/dashboard?preset=all", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const json = (await res.json()) as ApiResponse<AdminDashboardData>;
+      if (!res.ok || !json.success) {
+        throw new Error(!json.success ? json.error.message : "Failed to load dashboard data.");
+      }
+      setData(json.data);
+      setError(null);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Failed to load dashboard data.");
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  /* Load on mount, then keep the figures fresh: poll while the tab is visible and refresh when it becomes visible again. */
+  useEffect(() => {
+    void load();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      abortRef.current?.abort();
+    };
+  }, [load]);
+
+  const totals = data?.totals;
+  const b = totals?.bookings;
+  const e = totals?.enquiries;
+  const completedPct = b && b.total > 0 ? Math.round((b.COMPLETED / b.total) * 100) : 0;
+
+  const share = (n: number | undefined, total: number | undefined) =>
+    n !== undefined && total ? Math.min(100, Math.round((n / total) * 100)) : undefined;
+
+  const stats: { label: string; value: number | undefined; hint: string; icon: string; share?: number }[] = [
+    { label: "Total Customers", value: totals?.customers, hint: "Unique by phone number", icon: "♙" },
+    { label: "Total Bookings", value: b?.total, hint: b ? `${b.CANCELLED} cancelled` : "", icon: "▤" },
+    { label: "Total Enquiries", value: e?.total, hint: e ? `${e.SPAM} marked as spam` : "", icon: "✦" },
+    { label: "Pending Bookings", value: b?.PENDING, hint: b ? `${b.UNDER_REVIEW} under review` : "", icon: "◷", share: share(b?.PENDING, b?.total) },
+    { label: "Confirmed Bookings", value: b?.CONFIRMED, hint: b ? `${b.STAFF_ASSIGNED} with staff assigned` : "", icon: "✓", share: share(b?.CONFIRMED, b?.total) },
+    { label: "Completed Bookings", value: b?.COMPLETED, hint: b ? `${completedPct}% of all bookings` : "", icon: "◆", share: share(b?.COMPLETED, b?.total) },
+    { label: "Pending Enquiries", value: e?.NEW, hint: e ? `${e.IN_PROGRESS + e.CONTACTED} in progress or contacted` : "", icon: "✉", share: share(e?.NEW, e?.total) },
+    { label: "Completed Enquiries", value: e?.RESOLVED, hint: e ? `${e.CLOSED} closed` : "", icon: "✔", share: share(e?.RESOLVED, e?.total) },
+  ];
+
+  const weeklySeries = useStable(data ? data.dailyTrend.map((p) => ({ label: p.label, value: p.bookings })) : null);
+  const monthlySeries = useStable(data ? data.monthlyTrend.map((p) => ({ label: p.label, value: p.bookings })) : null);
+
+  const bookingSlices: StatusSlice[] = BOOKING_STATUSES.map((st) => ({
+    key: st,
+    label: BOOKING_STATUS_LABELS[st],
+    value: b?.[st] ?? 0,
+    color: BOOKING_COLORS[st],
+  }));
+  const enquirySlices: StatusSlice[] = ENQUIRY_STATUSES.map((st) => ({
+    key: st,
+    label: ENQUIRY_STATUS_LABELS[st],
+    value: e?.[st] ?? 0,
+    color: ENQUIRY_COLORS[st],
+  }));
+
+  const feed = useMemo(() => (data ? buildActivityFeed(data.recentActivity) : []), [data]);
+  const latestBookings = data?.recentActivity.bookings ?? [];
+  const latestEnquiries = data?.recentActivity.enquiries ?? [];
+  const waiting = loading && !data;
+  const updatedAt = data ? new Date(data.generatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
 
   return (
     <div className="relative w-full min-h-0 space-y-7 overflow-visible text-white">
@@ -715,55 +978,110 @@ export default function Dashboard() {
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold tracking-wide text-[#171717]">
+            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#b8860b]">
+              <span aria-hidden="true" className="h-px w-5 bg-[#b8860b]/70" />
+              At a glance
+            </p>
+            <h2 className="mt-1.5 text-xl font-extrabold tracking-wide text-[#171717]">
               Business Overview
             </h2>
             <p className="mt-1 text-sm font-semibold text-[#555555]">
-              Current dashboard figures
+              Live figures from your database
             </p>
           </div>
 
-          <span className="rounded-full border border-[#b8860b]/40 bg-[#fff4ce] px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-[#765000] shadow-sm">
-            Demo Data
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#b8860b]/40 bg-[#fff4ce] px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-widest text-[#765000] shadow-sm">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className={`absolute inline-flex h-full w-full rounded-full bg-[#b8860b] opacity-60 ${error ? "" : "animate-ping"}`} />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-[#b8860b]" />
+              </span>
+              {updatedAt ? `Live · updated ${updatedAt}` : waiting ? "Loading…" : "Not loaded"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={refreshing || waiting}
+              className="rounded-full border border-[#b8860b]/40 bg-[#111111] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#f3d77e] transition hover:border-[#e6b325] hover:text-white disabled:opacity-50"
+            >
+              {refreshing ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-950/90 px-4 py-3 text-xs text-rose-200"
+          >
+            <span>
+              {data ? "Couldn't refresh the dashboard — showing the last loaded figures. " : "Couldn't load the dashboard. "}
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              className="rounded-lg border border-rose-400/40 px-3 py-1.5 font-semibold text-rose-100 transition hover:bg-rose-500/20"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-4">
           {stats.map((stat, index) => (
             <div
               key={stat.label}
-              style={{ animationDelay: `${index * 0.09}s` }}
+              style={{ animationDelay: `${index * 0.07}s` }}
               className="sb-dash-fade-up h-full"
             >
-              <HoloCard className="h-full min-h-[195px]">
-                <div className="relative z-10 flex h-full min-h-[195px] flex-col justify-between p-5">
+              <HoloCard className="h-full min-h-[170px]">
+                <div className="relative z-10 flex h-full min-h-[170px] flex-col justify-between p-5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm font-extrabold leading-snug tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                       {stat.label}
                     </span>
 
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E6B325]/50 bg-[#E6B325]/20 text-2xl font-black text-[#FFE08A] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E6B325]/50 bg-[#E6B325]/20 text-xl font-black text-[#FFE08A] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
                       {stat.icon}
                     </span>
                   </div>
 
                   <div>
-                    <p
-                      style={{ animationDelay: `${0.25 + index * 0.1}s` }}
-                      className="sb-dash-scale-in mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
-                    >
-                      {stat.value}
-                    </p>
+                    {stat.value === undefined ? (
+                      waiting ? (
+                        <span className="mt-5 block h-10 w-20 animate-pulse rounded-lg bg-white/10" aria-label="Loading" />
+                      ) : (
+                        <p className="mt-5 font-display text-4xl font-bold tracking-tight text-stone-500">—</p>
+                      )
+                    ) : (
+                      <p
+                        style={{ animationDelay: `${0.18 + index * 0.06}s` }}
+                        className="sb-dash-scale-in mt-5 bg-gradient-to-r from-white via-[#fff0b5] to-[#e6b325] bg-clip-text font-display text-5xl font-black leading-none tracking-tight text-transparent tabular-nums drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]"
+                      >
+                        {stat.value.toLocaleString("en-IN")}
+                      </p>
+                    )}
 
-                    <div className="my-4 h-px bg-gradient-to-r from-white/35 via-[#E6B325]/60 to-transparent" />
+                    <div className="my-3.5 h-px bg-gradient-to-r from-white/35 via-[#E6B325]/60 to-transparent" />
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-                        {stat.change}
+                      <span className="truncate text-xs font-bold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                        {stat.hint || "—"}
                       </span>
 
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#FFE08A] shadow-[0_0_10px_#E6B325]" />
+                      {stat.share !== undefined ? (
+                        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#FFE08A]">{stat.share}%</span>
+                      ) : (
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-[#FFE08A] shadow-[0_0_10px_#E6B325]" />
+                      )}
                     </div>
+
+                    {stat.share !== undefined && (
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.08]" role="presentation">
+                        <div className="h-full rounded-full bg-[#e6b325] transition-all duration-700" style={{ width: `${stat.share}%` }} />
+                      </div>
+                    )}
                   </div>
                 </div>
               </HoloCard>
@@ -773,22 +1091,22 @@ export default function Dashboard() {
       </section>
 
       {/* CHART AND OPERATIONS */}
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
         <GlowCard className="p-5 sm:p-6 xl:col-span-2">
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">Booking Activity</h2>
-              <p className="mt-1 text-xs text-stone-500">
-                Golden sand flowing through glass tubes
-              </p>
-            </div>
+          <SectionHeader
+            eyebrow="Activity"
+            title="Booking Activity"
+            subtitle="Live booking volume over the last 7 days and 6 months"
+            aside={<HeaderChip>Golden Flow</HeaderChip>}
+            className="mb-1"
+          />
 
-            <span className="rounded-lg border border-[#e6b325]/20 bg-[#e6b325]/5 px-3 py-2 text-xs text-[#e6b325]">
-              Particle Visualization
-            </span>
-          </div>
-
-          <BookingParticleChart />
+          <BookingParticleChart
+            weeklyData={weeklySeries ?? []}
+            monthlyData={monthlySeries ?? []}
+            weeklyBadge="7 days"
+            monthlyBadge="6 months"
+          />
         </GlowCard>
 
         <GlowCard className="p-5 sm:p-6">
@@ -831,6 +1149,116 @@ export default function Dashboard() {
               </a>
             ))}
           </div>
+        </GlowCard>
+      </section>
+
+      {/* TRENDS AND STATUS BREAKDOWN */}
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
+        <GlowCard className="p-5 sm:p-6 xl:col-span-2">
+          <SectionHeader
+            eyebrow="Trends"
+            title="Monthly Trends"
+            subtitle="Bookings and enquiries received, last 6 months"
+            aside={
+              <HeaderChip>
+                {data
+                  ? `${data.monthlyTrend.reduce((n, p) => n + p.bookings, 0)} bookings · ${data.monthlyTrend.reduce((n, p) => n + p.enquiries, 0)} enquiries`
+                  : "—"}
+              </HeaderChip>
+            }
+          />
+          {data ? (
+            <TrendChart points={data.monthlyTrend} />
+          ) : (
+            <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading trends…" : "Trends are unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+
+        <GlowCard className="p-5 sm:p-6">
+          <SectionHeader
+            eyebrow="Breakdown"
+            title="Booking Status"
+            subtitle="All bookings by current status"
+            aside={data ? <HeaderChip>{b?.total ?? 0} total</HeaderChip> : undefined}
+          />
+          {data ? (
+            <StatusBars slices={bookingSlices} total={b?.total ?? 0} emptyText="No bookings yet. The status breakdown appears once bookings are received." />
+          ) : (
+            <div className="grid min-h-[260px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading…" : "Unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+      </section>
+
+      <section className="grid grid-cols-1 gap-5 lg:gap-6 xl:grid-cols-3">
+        <GlowCard className="p-5 sm:p-6">
+          <SectionHeader
+            eyebrow="Breakdown"
+            title="Enquiry Status"
+            subtitle="All enquiries by current status"
+            aside={data ? <HeaderChip>{e?.total ?? 0} total</HeaderChip> : undefined}
+          />
+          {data ? (
+            <DonutChart slices={enquirySlices} total={e?.total ?? 0} centerLabel="Enquiries" emptyText="No enquiries yet. The status breakdown appears once enquiries are received." />
+          ) : (
+            <div className="grid min-h-[220px] place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400">
+              {waiting ? "Loading…" : "Unavailable right now."}
+            </div>
+          )}
+        </GlowCard>
+
+        <GlowCard className="p-5 sm:p-6 xl:col-span-2">
+          <SectionHeader
+            eyebrow="Live feed"
+            title="Recent Activity"
+            subtitle="Latest submissions, status updates and staff assignments"
+            aside={data && feed.length > 0 ? <HeaderChip>Latest {feed.length}</HeaderChip> : undefined}
+            className="mb-4"
+          />
+
+          {waiting ? (
+            <div className="space-y-3" aria-busy="true">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+              ))}
+            </div>
+          ) : feed.length === 0 ? (
+            <div className="grid min-h-[180px] place-items-center rounded-xl border border-dashed border-white/10 bg-black/20 text-xs text-stone-400">
+              No activity yet. New bookings, enquiries and status updates will appear here.
+            </div>
+          ) : (
+            <ol className="relative space-y-1 pr-1 [scrollbar-width:thin] xl:max-h-[470px] xl:overflow-y-auto">
+              {feed.map((item, index) => (
+                <li
+                  key={item.id}
+                  style={{ animationDelay: `${index * 0.04}s` }}
+                  className="sb-dash-fade-left flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-white/[0.04]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border text-base"
+                    style={{ borderColor: `${item.color}55`, background: `${item.color}1f`, color: item.color }}
+                  >
+                    {item.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-semibold text-white">{item.title}</p>
+                    <p className="break-words text-xs text-stone-400">{item.detail}</p>
+                  </div>
+                  <time
+                    dateTime={item.at}
+                    title={formatIstDateTime(new Date(item.at))}
+                    className="shrink-0 pt-0.5 text-[10px] uppercase tracking-wider text-stone-500"
+                  >
+                    {timeAgo(item.at)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
         </GlowCard>
       </section>
 
@@ -879,7 +1307,7 @@ export default function Dashboard() {
             <table className="w-full min-w-[700px] text-left">
               <thead>
                 <tr className="border-b border-white/[0.08] bg-black/35">
-                  {["Booking ID", "Customer", "Service", "Date", "Status"].map(
+                  {["Booking ID", "Customer", "Event", "Event Date", "Status"].map(
                     (heading) => (
                       <th
                         key={heading}
@@ -900,19 +1328,19 @@ export default function Dashboard() {
                     className="sb-dash-fade-left border-b border-white/[0.06] bg-[#111111]/35 transition-colors duration-300 hover:bg-[#FFB800]/[0.09]"
                   >
                     <td className="px-5 py-4 text-sm font-semibold text-[#FFE3A0]">
-                      {booking.id}
+                      {booking.referenceNumber}
                     </td>
 
                     <td className="px-5 py-4 text-sm font-semibold text-white">
-                      {booking.customer}
+                      {booking.fullName}
                     </td>
 
                     <td className="px-5 py-4 text-sm text-stone-200">
-                      {booking.service}
+                      {booking.eventType}
                     </td>
 
                     <td className="px-5 py-4 text-sm text-stone-200">
-                      {booking.date}
+                      {formatEventDate(booking.eventDate)}
                     </td>
 
                     <td className="px-5 py-4">
@@ -921,13 +1349,21 @@ export default function Dashboard() {
                   </tr>
                 ))}
 
-                {latestBookings.length === 0 && (
+                {waiting && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-12 text-center text-sm text-stone-400">
+                      Loading booking requests…
+                    </td>
+                  </tr>
+                )}
+
+                {!waiting && latestBookings.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}
                       className="px-5 py-12 text-center text-sm text-stone-400"
                     >
-                      No booking requests available.
+                      {error && !data ? "Booking requests couldn't be loaded." : "No booking requests available."}
                     </td>
                   </tr>
                 )}
@@ -938,6 +1374,70 @@ export default function Dashboard() {
 
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-px bg-gradient-to-r from-transparent via-[#FFB800]/60 to-transparent" />
       </section>
+
+      {/* LATEST ENQUIRIES */}
+      <GlowCard className="p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] p-5 sm:p-6">
+          <div>
+            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#e6b325]">
+              <span aria-hidden="true" className="h-px w-5 bg-[#e6b325]/70" />
+              Enquiries
+            </p>
+            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-white sm:text-xl">Latest Enquiries</h2>
+            <p className="mt-1 text-xs text-stone-500">Recently received customer enquiries</p>
+          </div>
+
+          <a
+            href="/admin/enquiries"
+            className="rounded-lg border border-[#e6b325]/30 bg-[#111111]/60 px-4 py-2 text-xs font-semibold text-[#ffe3a0] transition-all duration-300 hover:border-[#ffe3a0] hover:bg-[#e6b325] hover:text-black"
+          >
+            View All Enquiries →
+          </a>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[600px] text-left">
+            <thead>
+              <tr className="border-b border-white/[0.08] bg-black/35">
+                {["Reference", "Customer", "Submitted", "Status"].map((heading) => (
+                  <th key={heading} className="px-5 py-4 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#FFB800]">
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {latestEnquiries.map((enquiry) => (
+                <tr key={enquiry.id} className="border-b border-white/[0.06] transition-colors duration-300 hover:bg-[#FFB800]/[0.07]">
+                  <td className="px-5 py-4 text-sm font-semibold text-[#FFE3A0]">{enquiry.referenceNumber}</td>
+                  <td className="px-5 py-4 text-sm font-semibold text-white">{enquiry.fullName}</td>
+                  <td className="px-5 py-4 text-sm text-stone-200">{formatIstDateTime(new Date(enquiry.submittedAt))}</td>
+                  <td className="px-5 py-4">
+                    <StatusBadge status={enquiry.status} />
+                  </td>
+                </tr>
+              ))}
+
+              {waiting && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-stone-400">
+                    Loading enquiries…
+                  </td>
+                </tr>
+              )}
+
+              {!waiting && latestEnquiries.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-stone-400">
+                    {error && !data ? "Enquiries couldn't be loaded." : "No enquiries received yet."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </GlowCard>
 
       {/* FOOTER */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-5 text-[10px] uppercase tracking-[0.15em] text-stone-600">

@@ -8,23 +8,6 @@ type ChartItem = {
   value: number;
 };
 
-const DEFAULT_DATA: ChartItem[] = [
-  { label: "Mon", value: 18 },
-  { label: "Tue", value: 32 },
-  { label: "Wed", value: 24 },
-  { label: "Thu", value: 42 },
-  { label: "Fri", value: 35 },
-  { label: "Sat", value: 55 },
-  { label: "Sun", value: 46 },
-];
-
-const MONTHLY_DATA: ChartItem[] = [
-  { label: "Week 1", value: 125 },
-  { label: "Week 2", value: 168 },
-  { label: "Week 3", value: 142 },
-  { label: "Week 4", value: 210 },
-];
-
 type Particle = {
   tube: number;
   x: number;
@@ -47,13 +30,20 @@ type BookingParticleChartProps = {
   weeklyData?: ChartItem[];
   monthlyData?: ChartItem[];
   height?: number;
+  /** Badge shown for the weekly / monthly range (e.g. "7 days", "6 months"). */
+  weeklyBadge?: string;
+  monthlyBadge?: string;
+  loading?: boolean;
 };
 
 export default function BookingParticleChart({
   data,
   weeklyData,
-  monthlyData = MONTHLY_DATA,
+  monthlyData = [],
   height = 290,
+  weeklyBadge = "7 days",
+  monthlyBadge = "6 months",
+  loading = false,
 }: BookingParticleChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -62,13 +52,16 @@ export default function BookingParticleChart({
 
   const chartData =
     period === "weekly"
-      ? weeklyData ?? data ?? DEFAULT_DATA
+      ? weeklyData ?? data ?? []
       : monthlyData;
 
   const totalBookings = chartData.reduce(
     (total, item) => total + item.value,
     0
   );
+
+  const isLoading = loading || chartData.length === 0;
+  const isEmpty = !isLoading && totalBookings === 0;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -78,6 +71,10 @@ export default function BookingParticleChart({
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    if (isLoading || isEmpty) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
 
     let width = 0;
     let canvasHeight = height;
@@ -520,7 +517,7 @@ export default function BookingParticleChart({
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
     };
-  }, [chartData, height]);
+  }, [chartData, height, isEmpty, isLoading]);
 
   return (
     <div className="mt-5 w-full">
@@ -532,8 +529,8 @@ export default function BookingParticleChart({
           </p>
           <p className="mt-1 text-[11px] text-stone-500">
             {period === "weekly"
-              ? "Booking distribution across the week"
-              : "Booking distribution across the month"}
+              ? "Bookings received over the last 7 days"
+              : "Bookings received month by month"}
           </p>
         </div>
 
@@ -576,7 +573,7 @@ export default function BookingParticleChart({
         </div>
 
         <span className="rounded-full border border-[#e6b325]/20 bg-[#e6b325]/[0.07] px-3 py-1 text-[9px] uppercase tracking-widest text-[#e6b325]">
-          {period === "weekly" ? "7 days" : "4 weeks"}
+          {period === "weekly" ? weeklyBadge : monthlyBadge}
         </span>
       </div>
 
@@ -594,6 +591,18 @@ export default function BookingParticleChart({
           } bookings`}
           role="img"
         />
+        {isLoading ? (
+          <div
+            aria-busy="true"
+            className="absolute inset-0 grid place-items-center rounded-xl border border-white/10 bg-black/20 text-xs text-stone-400"
+          >
+            <span className="animate-pulse">Loading booking activity…</span>
+          </div>
+        ) : isEmpty ? (
+          <div className="absolute inset-0 grid place-items-center rounded-xl border border-dashed border-white/10 bg-black/20 px-4 text-center text-xs text-stone-400">
+            No booking data to display yet.
+          </div>
+        ) : null}
       </div>
 
       {/* Chart footer */}

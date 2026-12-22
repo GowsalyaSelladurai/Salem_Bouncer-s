@@ -1,10 +1,11 @@
 
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Staff } from "@/types";
+import type { PublicStaffItem } from "@/types/booking-api";
 
-export default function StaffCard({ s }: { s: Staff }) {
+export default function TeamStaffCard({ s }: { s: PublicStaffItem }) {
   const [showProfile, setShowProfile] = useState(false);
 
   const closeProfile = () => setShowProfile(false);
@@ -27,14 +28,19 @@ export default function StaffCard({ s }: { s: Staff }) {
     };
   }, [showProfile]);
 
-  const initials = s.name
+  const initials = s.displayName
     .split(" ")
     .map((word) => word.charAt(0))
     .join("")
     .slice(0, 2)
     .toUpperCase();
 
-  const image = s.model?.trim();
+  const image = s.photoUrl?.trim();
+  const serviceLabel =
+    s.services && s.services.length > 0
+      ? s.services.map((svc) => svc.name).join(" · ")
+      : s.serviceCategory;
+  const displayCode = s.code.trim();
 
   return (
     <>
@@ -44,16 +50,16 @@ export default function StaffCard({ s }: { s: Staff }) {
         type="button"
         className="editorial-card"
         onClick={() => setShowProfile(true)}
-        aria-label={`View ${s.name} profile`}
+        aria-label={`View ${s.displayName} profile`}
       >
         <div className="card-top">
           <span>SALEM BOUNCERS</span>
-          <span>NO. {String(s.id).padStart(2, "0")}</span>
+          <span>{displayCode}</span>
         </div>
 
         <div className="card-photo">
           {image ? (
-            <img src={image} alt={s.name} />
+            <img src={image} alt={s.displayName} />
           ) : (
             <div className="card-placeholder">{initials}</div>
           )}
@@ -62,12 +68,12 @@ export default function StaffCard({ s }: { s: Staff }) {
         </div>
 
         <div className="card-information">
-          <p className="card-service">{s.service}</p>
-          <h3>{s.name}</h3>
+          <p className="card-service">{serviceLabel}</p>
+          <h3>{s.displayName}</h3>
           <div className="card-separator" />
 
           <div className="card-footer">
-            <span>{s.exp} YEARS EXPERIENCE</span>
+            <span>{s.experienceYears} YEARS EXPERIENCE</span>
             <span className="card-arrow">↗</span>
           </div>
         </div>
@@ -86,7 +92,7 @@ export default function StaffCard({ s }: { s: Staff }) {
             className="profile-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={`${s.name} profile`}
+            aria-label={`${s.displayName} profile`}
           >
             <button
               type="button"
@@ -104,7 +110,7 @@ export default function StaffCard({ s }: { s: Staff }) {
 
               <div className="portrait-frame">
                 {image ? (
-                  <img src={image} alt={s.name} />
+                  <img src={image} alt={s.displayName} />
                 ) : (
                   <div className="profile-placeholder">{initials}</div>
                 )}
@@ -112,7 +118,7 @@ export default function StaffCard({ s }: { s: Staff }) {
 
               <div className="portrait-footer">
                 <span>OFFICIAL TEAM PROFILE</span>
-                <span>NO. {s.id}</span>
+                <span>{displayCode}</span>
               </div>
             </div>
 
@@ -123,20 +129,19 @@ export default function StaffCard({ s }: { s: Staff }) {
                 MEET OUR PROFESSIONAL TEAM
               </p>
 
-              <h2>{s.name}</h2>
-              <p className="profile-service">{s.service}</p>
+              <h2>{s.displayName}</h2>
+              <p className="profile-service">{serviceLabel}</p>
               <div className="profile-divider" />
 
               <p className="profile-description">
-                A dedicated professional committed to discipline,
-                responsibility and reliable security services for
-                every event.
+                {s.description?.trim() ||
+                  "A dedicated professional committed to discipline, responsibility and reliable security services for every event."}
               </p>
 
               <div className="details-grid">
                 <div className="detail-item">
                   <span>EXPERIENCE</span>
-                  <strong>{s.exp} Years</strong>
+                  <strong>{s.experienceYears} Years</strong>
                 </div>
 
                 <div className="detail-item">
@@ -146,56 +151,42 @@ export default function StaffCard({ s }: { s: Staff }) {
 
                 <div className="detail-item">
                   <span>HEIGHT</span>
-                  <strong>{s.height ? `${s.height} cm` : "Not specified"}</strong>
+                  <strong>{s.heightCm ? `${s.heightCm} cm` : "Not specified"}</strong>
                 </div>
 
                 <div className="detail-item">
                   <span>WEIGHT</span>
-                  <strong>{s.weight ? `${s.weight} kg` : "Not specified"}</strong>
+                  <strong>{s.weightKg ? `${s.weightKg} kg` : "Not specified"}</strong>
                 </div>
 
                 <div className="detail-item">
                   <span>LOCATION</span>
-                  <strong>{s.loc || "Not specified"}</strong>
+                  <strong>{s.location || "Not specified"}</strong>
                 </div>
 
                 <div className="detail-item">
                   <span>SERVICE</span>
-                  <strong>{s.service}</strong>
+                  <strong>{serviceLabel}</strong>
                 </div>
               </div>
 
               <div className="extra-detail">
                 <span>SPECIALIZATION</span>
-                <p>{s.spec || "Professional Security Services"}</p>
+                <p>{s.specialization || "Professional Security Services"}</p>
               </div>
 
               <div className="extra-detail">
                 <span>LANGUAGES</span>
-                <p>{s.lang || "Not specified"}</p>
+                <p>{s.languages || "Not specified"}</p>
               </div>
 
-              {s.mobile && (
-                <div className="extra-detail">
-                  <span>MOBILE</span>
-                  <p>{s.mobile}</p>
-                </div>
-              )}
-
-              {s.email && (
-                <div className="extra-detail">
-                  <span>EMAIL</span>
-                  <p>{s.email}</p>
-                </div>
-              )}
-
-              <a
-                href={`/customer/booking?staff=${encodeURIComponent(String(s.id))}`}
+              <Link
+                href={`/customer/booking?staffIds=${encodeURIComponent(s.id)}`}
                 className="booking-button"
               >
                 <span>BOOK THIS PROFESSIONAL</span>
                 <span>↗</span>
-              </a>
+              </Link>
             </div>
           </div>
         </div>

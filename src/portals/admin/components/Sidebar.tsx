@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { useApplications } from "@/context/ApplicationsContext";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 
 const NAV = [
   { href: "/customer", title: "Customer Home page", icon: "⌂", external: true },
@@ -28,6 +29,30 @@ interface SidebarProps {
 export default function Sidebar({ open, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const { pendingCount } = useApplications();
+  const { admin, logout, loggingOut } = useAdminAuth();
+
+  const isSuperAdmin = admin?.role === "SUPER_ADMIN";
+
+  const displayName = isSuperAdmin
+    ? "Super Admin"
+    : admin?.name?.trim() || "Admin";
+
+  const avatar = isSuperAdmin
+    ? "S"
+    : displayName.charAt(0).toUpperCase();
+
+  const navigation = [
+    ...NAV,
+    ...(isSuperAdmin
+      ? [
+          {
+            href: "admins",
+            title: "Manage Admins",
+            icon: "♛",
+          },
+        ]
+      : []),
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -106,21 +131,20 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
             WebkitOverflowScrolling: "touch",
           }}
         >
-          {NAV.map((item) => {
-            const href = item.external
+          {navigation.map((item) => {
+            const href = "external" in item && item.external
               ? item.href
               : `/admin/${item.href}`;
 
-            const isActive = item.external
+            const isExternal = "external" in item && item.external;
+
+            const isActive = isExternal
               ? pathname === item.href
               : item.href === "dashboard"
                 ? pathname === "/admin" ||
                   pathname === "/admin/dashboard"
-                : item.href === "hire"
-                  ? pathname === href ||
-                    pathname.startsWith(`${href}/`)
-                  : pathname === href ||
-                    pathname.startsWith(`${href}/`);
+                : pathname === href ||
+                  pathname.startsWith(`${href}/`);
 
             return (
               <Link
@@ -175,7 +199,7 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
           })}
         </nav>
 
-        {/* ADMIN PROFILE */}
+        {/* LOGGED-IN ADMIN PROFILE */}
         <div className="shrink-0 border-t border-[#E9A12A]/25 p-3">
           <div
             className={`flex items-center rounded-xl border border-[#E9A12A]/25 bg-[#E9A12A]/10 p-2 ${
@@ -183,34 +207,35 @@ export default function Sidebar({ open, onToggle }: SidebarProps) {
             }`}
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F3C66D] to-[#B77A20] text-lg font-extrabold text-[#252525] shadow-[0_0_15px_rgba(233,161,42,0.2)]">
-              A
+              {avatar}
             </div>
 
             {open && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-white">
-                  Administrator
+                  {displayName}
                 </p>
 
                 <p className="mt-1 text-[9px] uppercase tracking-[1.5px] text-[#E9A12A]">
-                  Super Admin
+                  {isSuperAdmin ? "SUPER ADMIN" : "ADMIN"}
                 </p>
               </div>
             )}
           </div>
 
           {/* LOGOUT */}
-          <Link
-            href="/admin/login"
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => void logout()}
             title={!open ? "Logout" : undefined}
-            className={`mt-3 flex h-10 items-center rounded-lg text-xs font-semibold text-white/70 transition-all duration-300 hover:bg-red-500/15 hover:text-red-300 ${
+            className={`mt-3 flex h-10 w-full items-center rounded-lg text-xs font-semibold text-white/70 transition-all duration-300 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-50 ${
               open ? "gap-3 px-4" : "justify-center"
             }`}
           >
             <span className="text-lg">↪</span>
-
-            {open && <span>Logout</span>}
-          </Link>
+            {open && <span>{loggingOut ? "Logging out…" : "Logout"}</span>}
+          </button>
         </div>
       </aside>
 

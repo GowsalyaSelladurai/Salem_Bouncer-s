@@ -11,7 +11,7 @@ export default function TeamVideoBackground() {
       {/* ONE CONTINUOUS BACKGROUND VIDEO */}
       <video
         className="team-shared-video"
-        src="/Videos/IntroVideo.mp4"
+        src="/videos/IntroVideo.mp4"
         autoPlay
         muted
         loop

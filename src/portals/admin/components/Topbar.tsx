@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import Dropdown from "@/components/shared/Dropdown";
 import { api, ApiRequestError } from "@/lib/api/client";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 
 interface TopbarProps {
   onMenuToggle: () => void;
@@ -43,6 +44,43 @@ function formatRelativeTime(iso: string): string {
 
 export default function Topbar({ onMenuToggle }: TopbarProps) {
   const router = useRouter();
+  const { admin, logout, loggingOut } = useAdminAuth();
+
+  const isSuperAdmin = admin?.role === "SUPER_ADMIN";
+
+  const displayName = isSuperAdmin
+    ? "Super Admin"
+    : admin?.name?.trim() || "Admin";
+
+  const avatar = isSuperAdmin
+    ? "S"
+    : displayName.charAt(0).toUpperCase();
+
+  const profileItems = [
+    ...(isSuperAdmin
+      ? [
+        {
+          label: "Manage Admins",
+          href: "/admin/admins",
+        },
+      ]
+      : []),
+    {
+      label: "Dashboard",
+      href: "/admin/dashboard",
+    },
+    {
+      label: "Commission settings",
+      href: "/admin/finance",
+    },
+    {
+      label: "Logout",
+      onClick: async () => {
+        if (loggingOut) return;
+        await logout();
+      },
+    },
+  ];
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -312,22 +350,19 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
                       type="button"
                       role="menuitem"
                       onClick={() => void handleNotificationClick(item)}
-                      className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-stone-100 ${
-                        item.isRead ? "bg-white" : "bg-[#FFF9E6]"
-                      }`}
+                      className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-stone-100 ${item.isRead ? "bg-white" : "bg-[#FFF9E6]"
+                        }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                          item.isRead ? "bg-stone-300" : "bg-[#E6B325]"
-                        }`}
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.isRead ? "bg-stone-300" : "bg-[#E6B325]"
+                          }`}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p
-                            className={`truncate text-xs ${
-                              item.isRead ? "font-medium text-stone-700" : "font-semibold text-[#111111]"
-                            }`}
+                            className={`truncate text-xs ${item.isRead ? "font-medium text-stone-700" : "font-semibold text-[#111111]"
+                              }`}
                           >
                             {item.title}
                           </p>
@@ -347,29 +382,20 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
           )}
         </div>
 
-        {/* ADMIN PROFILE */}
+        {/* LOGGED-IN ADMIN PROFILE */}
         <div className="flex items-center gap-2 rounded-lg border border-[#F3C66D]/40 bg-[#263B3C]/20 p-0.5 transition-all duration-300 hover:border-[#F3C66D]">
 
           <div className="hidden h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#E6B325] to-[#8B6508] text-lg font-bold text-black shadow-[0_0_15px_rgba(212,160,23,0.2)] sm:flex">
-            A
+            {avatar}
           </div>
 
           <Dropdown
-            label="👤 Admin"
-            items={[
-              {
-                label: "Dashboard",
-                href: "/admin/dashboard",
-              },
-              {
-                label: "Commission settings",
-                href: "/admin/finance",
-              },
-              {
-                label: "Logout",
-                href: "/admin/login",
-              },
-            ]}
+            label={
+              isSuperAdmin
+                ? "👑 Super Admin"
+                : `👤 ${displayName}`
+            }
+            items={profileItems}
           />
         </div>
       </div>
